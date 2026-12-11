@@ -99,6 +99,29 @@ export function selectAttemptAssessment<T extends AssessmentRecord>(
   return { record: excusal, scope: excusal ? "excusal" : null };
 }
 
+/**
+ * The latest attempt handed in before `newest` whose grade is released, with
+ * that grade. It counts while the newest attempt has no released grade. An
+ * excused attempt between them ends the search: nothing earlier counts.
+ */
+export function earlierReleased<T extends Attempt, R extends AssessmentRecord>(
+  attempts: readonly T[],
+  records: readonly R[],
+  newest: Pick<Attempt, "number">,
+): { attempt: T; record: R } | undefined {
+  const earlier = attempts
+    .filter((attempt) => attempt.status === "SUBMITTED" && attempt.number < newest.number)
+    .sort((left, right) => right.number - left.number);
+  for (const attempt of earlier) {
+    const record = latestRecord(
+      records.filter((entry) => String(entry.evidence) === String(attempt.submission)),
+    );
+    if (record?.status === "RELEASED") return { attempt, record };
+    if (record?.status === "EXCUSED") return undefined;
+  }
+  return undefined;
+}
+
 /** The student's due date before late days: their due override, else the assignment's. */
 export function studentDue(dueAt: string | Date, dueOverride: string | Date | null): number {
   return time(dueOverride ?? dueAt);

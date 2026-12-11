@@ -6,6 +6,7 @@
  */
 import {
   type Attempt,
+  earlierReleased,
   effectiveDue,
   handedInAttempt,
   sectionDueOverride,
@@ -204,6 +205,11 @@ export interface WorkResult {
   points: { score: number; outOf: number } | null;
   /** Set when the status is `late` or `lateRated`. */
   lateness: Lateness | null;
+  /**
+   * Set when an earlier attempt's released grade counts: whether the newest
+   * attempt has no grade or a draft.
+   */
+  newAttempt: "ungraded" | "draft" | null;
   /** Whether a row of the policy reads this assignment, by itself or through a skill. */
   counted: boolean;
 }
@@ -284,7 +290,15 @@ function workFor(
     skills: Record<string, RatingName> = {},
     points: WorkResult["points"] = null,
     lateness: Lateness | null = null,
-  ) => ({ assignment: assignment.assignment, status, value, skills, points, lateness });
+  ): Omit<WorkResult, "counted"> => ({
+    assignment: assignment.assignment,
+    status,
+    value,
+    skills,
+    points,
+    lateness,
+    newAttempt: null,
+  });
   const release = index.releases.get(`${assignment.assignment}:${student}`);
   if (!release) return result("notAssigned");
   if (time(assignment.dueAt) > dueBy.getTime()) return result("notDue");
@@ -305,50 +319,61 @@ function workFor(
   if (!handedIn) {
     return effectiveDue(due) < at.getTime() ? result("missing", policy.missing) : result("notDue");
   }
-  if (!record) return result("ungraded");
-  if (record.status !== "RELEASED") return result("draft");
-  const graceMs = (policy.graceMinutes ?? 0) * MINUTE;
-  const late = time(handedIn.submittedAt) > effectiveDue(due) + graceMs;
-  const lateMs = time(handedIn.submittedAt) - studentDue(due.dueAt, due.dueOverride);
-  const dayMs = inputs.unitHours * HOUR;
-  const lateness: Lateness | null = late
-    ? {
-        submittedAt: handedIn.submittedAt,
-        lateMs,
-        days:
-          due.submittedBy === "SECTION" || dayMs <= 0
-            ? null
-            : { standing, needed: Math.ceil((lateMs - graceMs) / dayMs) },
-      }
-    : null;
-  if (late && policy.late === "missing") {
-    return result("late", policy.missing, {}, null, lateness);
+  function ratedWork(counted: AttemptInput, record: AssessmentInput): Omit<WorkResult, "counted"> {
+    const graceMs = (policy.graceMinutes ?? 0) * MINUTE;
+    const late = time(counted.submittedAt) > effectiveDue(due) + graceMs;
+    const lateMs = time(counted.submittedAt) - studentDue(due.dueAt, due.dueOverride);
+    const dayMs = inputs.unitHours * HOUR;
+    const lateness: Lateness | null = late
+      ? {
+          submittedAt: counted.submittedAt,
+          lateMs,
+          days:
+            due.submittedBy === "SECTION" || dayMs <= 0
+              ? null
+              : { standing, needed: Math.ceil((lateMs - graceMs) / dayMs) },
+        }
+      : null;
+    if (late && policy.late === "missing") {
+      return result("late", policy.missing, {}, null, lateness);
+    }
+    const status: WorkStatus = late ? "lateRated" : "rated";
+    if (record.method === "POINTS") {
+      const outOf = record.criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0);
+      const score = record.judgments.reduce((sum, judgment) => sum + (judgment.score ?? 0), 0);
+      if (outOf <= 0) return result("notAssessed");
+      const { low, high } = ratingRange(policy);
+      return result(status, low + (score / outOf) * (high - low), {}, { score, outOf }, lateness);
+    }
+    const standardOf = new Map(
+      record.criteria.map((criterion) => [criterion.criterion, criterion.standard]),
+    );
+    const weights = policy.skillWeights[assignment.assignment] ?? {};
+    const skills: Record<string, RatingName> = {};
+    let sum = 0;
+    let weight = 0;
+    for (const judgment of record.judgments) {
+      const rating = judgment.rating as RatingName | null;
+      if (rating === null || !RATING_NAMES.includes(rating)) continue;
+      const standard = standardOf.get(judgment.criterion) ?? "";
+      skills[standard] = rating;
+      const w = weights[standard] ?? 1;
+      sum += w * policy.ratings[rating];
+      weight += w;
+    }
+    return weight > 0
+      ? result(status, sum / weight, skills, null, lateness)
+      : result("notAssessed");
   }
-  const status: WorkStatus = late ? "lateRated" : "rated";
-  if (record.method === "POINTS") {
-    const outOf = record.criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0);
-    const score = record.judgments.reduce((sum, judgment) => sum + (judgment.score ?? 0), 0);
-    if (outOf <= 0) return result("notAssessed");
-    const { low, high } = ratingRange(policy);
-    return result(status, low + (score / outOf) * (high - low), {}, { score, outOf }, lateness);
+  const newest = record ? "draft" : "ungraded";
+  if (record?.status !== "RELEASED") {
+    // An earlier attempt's released grade counts until the newest has one, lateness with it.
+    const earlier = earlierReleased(attempts, records, handedIn);
+    return earlier
+      ? { ...ratedWork(earlier.attempt, earlier.record), newAttempt: newest }
+      : result(newest);
   }
-  const standardOf = new Map(
-    record.criteria.map((criterion) => [criterion.criterion, criterion.standard]),
-  );
-  const weights = policy.skillWeights[assignment.assignment] ?? {};
-  const skills: Record<string, RatingName> = {};
-  let sum = 0;
-  let weight = 0;
-  for (const judgment of record.judgments) {
-    const rating = judgment.rating as RatingName | null;
-    if (rating === null || !RATING_NAMES.includes(rating)) continue;
-    const standard = standardOf.get(judgment.criterion) ?? "";
-    skills[standard] = rating;
-    const w = weights[standard] ?? 1;
-    sum += w * policy.ratings[rating];
-    weight += w;
-  }
-  return weight > 0 ? result(status, sum / weight, skills, null, lateness) : result("notAssessed");
+  return ratedWork(handedIn, record);
 }
 
 interface Lectures {

@@ -67,7 +67,11 @@ import {
 } from "@/lib/delegation-filter";
 import { count, dueTime, fromZonedInput, toZonedInput } from "@/lib/format";
 import { ungradedWork } from "@/lib/full-points";
-import { analyzeGrades, learnerState } from "@/lib/grade-analysis";
+import {
+  analyzeGrades,
+  learnerState,
+  newAttemptWaits,
+} from "@/lib/grade-analysis";
 import type { Assessment, GradingSetup } from "@/lib/grading";
 import {
   loadDelegationForItem,
@@ -128,10 +132,10 @@ function teamReleaseSaid(
       const own = grades.filter((grade) => String(grade.learner) === id);
       return (
         own.some((grade) => grade.status === "DRAFT") &&
-        learnerState(
+        newAttemptWaits(
           submissions.filter((attempt) => String(attempt.submitter) === id),
           own,
-        )?.state === "new-attempt"
+        )
       );
     })
     .map((row) => row.displayName ?? String(row.assignee));
@@ -1422,20 +1426,18 @@ function StaffAssignmentDetailPageContent({
                               grade.learner === learnerId &&
                               grade.item === assignment,
                           );
+                          const standing = learnerState(
+                            attempts,
+                            learnerGrades,
+                          );
                           const newAttemptNeedsReview =
-                            learnerState(attempts, learnerGrades)?.state ===
-                            "new-attempt";
+                            standing?.newAttempt === true;
+                          // While a new attempt waits, the row shows the attempt that stands.
                           const visibleAssessment =
                             selectExportAssessment(learnerGrades, latest)
                               .record ??
-                            (byTeam && newAttemptNeedsReview
-                              ? learnerGrades
-                                  .filter((grade) => grade.attempt !== null)
-                                  .sort(
-                                    (left, right) =>
-                                      (right.attempt ?? 0) -
-                                      (left.attempt ?? 0),
-                                  )[0]
+                            (newAttemptNeedsReview
+                              ? standing?.assessment
                               : undefined);
                           const lateDays = byTeam
                             ? 0

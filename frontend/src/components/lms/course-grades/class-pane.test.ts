@@ -336,7 +336,11 @@ describe("left to settle", () => {
     lateMs: 5 * 3_600_000,
     days: { standing: null, needed: 1 },
   };
-  const work = (statuses: Record<string, string>, counted = true) =>
+  const work = (
+    statuses: Record<string, string>,
+    counted = true,
+    newAttempt: string | null = null,
+  ) =>
     Object.fromEntries(
       Object.entries(statuses).map(([assignment, status]) => [
         assignment,
@@ -346,6 +350,7 @@ describe("left to settle", () => {
           counted,
           lateness:
             status === "late" || status === "lateRated" ? lateness : null,
+          newAttempt,
         },
       ]),
     ) as never;
@@ -395,6 +400,29 @@ describe("left to settle", () => {
       lateness,
     });
     expect(lines[0]!.names[1]!.submission).toBeNull();
+  });
+
+  test("a newer attempt after a graded one is listed, late or not", () => {
+    const waiting = toSettle(
+      [
+        grade("ben", 2, { work: work({ p1: "rated" }, true, "ungraded") }),
+        grade("leo", 2, { work: work({ p1: "late" }, true, "draft") }),
+        grade("ana", 2, { work: work({ p1: "rated" }) }),
+      ],
+      inputs,
+      () => null,
+    );
+    expect(
+      waiting[0]!.names.map((name) => [
+        name.name,
+        name.lateness !== null,
+        name.newAttempt,
+        name.draft,
+      ]),
+    ).toEqual([
+      ["Leo Marsh", true, true, false],
+      ["Ben Ortiz", false, true, false],
+    ]);
   });
 
   test("leaves out work no row of the policy reads", () => {

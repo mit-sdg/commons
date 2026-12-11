@@ -266,6 +266,143 @@ describe("work that counts", () => {
   });
 });
 
+describe("the attempt that counts", () => {
+  /** Ana's second exercise again: attempt 1 on time and released as Emergent, attempt 2 a day late. */
+  function resubmitted(): CourseGradeInputs {
+    const i = inputs();
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s3",
+      number: 2,
+      submittedAt: day(21),
+      status: "SUBMITTED",
+    });
+    return i;
+  }
+  const assess = (i: CourseGradeInputs, evidence: string, status: string, rating = "EXPERT") =>
+    i.assessments.push({
+      ...i.assessments[1]!,
+      evidence,
+      status,
+      judgments: [{ criterion: "e2-c0", rating, score: null }],
+    });
+  const graded = policy({ late: "graded" });
+
+  test("an earlier released grade counts while the newer attempt has none, with the earlier attempt's lateness", () => {
+    const i = resubmitted();
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      lateness: null,
+      newAttempt: "ungraded",
+    });
+    expect(grade(policy(), inputs()).work.e2!.newAttempt).toBeNull();
+    expect(holdReasons(policy(), grade(policy(), i))).toEqual([]);
+  });
+
+  test("a draft on the newer attempt counts nothing until it is released", () => {
+    const i = resubmitted();
+    assess(i, "s3", "DRAFT");
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      newAttempt: "draft",
+    });
+    i.assessments[2]!.status = "RELEASED";
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "lateRated",
+      value: 4,
+      newAttempt: null,
+    });
+  });
+
+  test("a draft on the earlier attempt and a release on the newer counts the newer", () => {
+    const i = resubmitted();
+    i.assessments[1]!.status = "DRAFT";
+    assess(i, "s3", "RELEASED");
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "lateRated", value: 4 });
+  });
+
+  test("drafts on both attempts count nothing, and the work is left out", () => {
+    const i = resubmitted();
+    i.assessments[1]!.status = "DRAFT";
+    assess(i, "s3", "DRAFT");
+    expect(grade(policy(), i).work.e2).toMatchObject({ status: "draft", newAttempt: null });
+    i.assessments.pop();
+    expect(grade(policy(), i).work.e2).toMatchObject({ status: "ungraded", newAttempt: null });
+  });
+
+  test("an assessment copied onto the newer attempt counts there, late with it, until the copy is retracted", () => {
+    const i = resubmitted();
+    assess(i, "s3", "RELEASED", "EMERGENT");
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "late",
+      value: 0,
+      lateness: { submittedAt: day(21), lateMs: 24 * 3_600_000 },
+      newAttempt: null,
+    });
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "lateRated", value: 2 });
+    i.assessments[2]!.status = "DRAFT";
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      lateness: null,
+      newAttempt: "draft",
+    });
+  });
+
+  test("an excusal on the newer attempt, or one for the assignment with no grade on it, still excuses", () => {
+    const onAttempt = resubmitted();
+    assess(onAttempt, "s3", "EXCUSED");
+    expect(grade(policy(), onAttempt).work.e2!.status).toBe("excused");
+    const assignmentWide = resubmitted();
+    assess(assignmentWide, "", "EXCUSED");
+    expect(grade(policy(), assignmentWide).work.e2!.status).toBe("excused");
+  });
+
+  test("an excused attempt in between keeps an earlier grade from counting", () => {
+    const i = resubmitted();
+    assess(i, "s3", "EXCUSED");
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s4",
+      number: 3,
+      submittedAt: day(22),
+      status: "SUBMITTED",
+    });
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "ungraded",
+      value: null,
+      newAttempt: null,
+    });
+  });
+
+  test("of several earlier attempts the latest released one counts, and a withdrawn attempt's grade never does", () => {
+    const i = resubmitted();
+    assess(i, "s3", "RELEASED");
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s4",
+      number: 3,
+      submittedAt: day(22),
+      status: "SUBMITTED",
+    });
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "lateRated",
+      value: 4,
+      lateness: { submittedAt: day(21) },
+      newAttempt: "ungraded",
+    });
+    i.attempts[2]!.status = "WITHDRAWN";
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "rated", value: 2 });
+    i.attempts[1]!.status = "WITHDRAWN";
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "ungraded", newAttempt: null });
+  });
+});
+
 describe("skills followed across the term", () => {
   const skillPolicy = (count: "latest" | "best" | "average", from: "personal" | "all") =>
     policy({

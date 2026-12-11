@@ -78,7 +78,7 @@ function escaped(text: string) {
 }
 
 function toFinishOf(expected: ExpectedReadiness) {
-  return expected.incomplete + expected.notStarted + expected.newAttempts;
+  return expected.incomplete + expected.notStarted;
 }
 
 function headlineOf(expected: ExpectedReadiness) {
@@ -92,6 +92,10 @@ function partsOf(expected: ExpectedReadiness): string[] {
     [expected.released, `${expected.released} released`],
     [drafts, `${drafts} ${plural(drafts, "complete draft", "complete drafts")}`],
     [toFinish, `${toFinish} to finish`],
+    [
+      expected.newAttempts,
+      `${expected.newAttempts} new ${plural(expected.newAttempts, "attempt", "attempts")}`,
+    ],
     [expected.withoutFeedback, `${expected.withoutFeedback} without feedback`],
     [expected.withoutGrader, `${expected.withoutGrader} without a grader`],
   ];
@@ -143,7 +147,8 @@ function onCriteria(scenario: SeededScenario = seeded) {
     (learner) =>
       learner.state === "released" ||
       learner.state === "complete" ||
-      learner.state === "incomplete",
+      learner.state === "incomplete" ||
+      learner.state === "new-attempt",
   );
 }
 
@@ -564,7 +569,7 @@ test("competency readiness and level bars open the expected learner scopes", asy
     await openGrades(page);
     await expect(page).toHaveURL(/[?&]tab=grades(&|$)/);
     expect(await summaryOf(page)).toEqual(expectedSummary(seeded.expected));
-    expect(partsOf(seeded.expected)).toHaveLength(5);
+    expect(partsOf(seeded.expected)).toHaveLength(6);
     await expect(gradersToggle(page)).toHaveAttribute("aria-expanded", "false");
     await expect(graderTable(page)).toHaveCount(0);
 
@@ -573,11 +578,7 @@ test("competency readiness and level bars open the expected learner scopes", asy
     expect([incomplete, notStarted, newAttempts, excused, dropped].every((n) => n > 0)).toBe(true);
     expect(
       (await toFinish.getByRole("button").allTextContents()).map((text) => text.trim()),
-    ).toEqual([
-      `${incomplete} incomplete`,
-      `${notStarted} not started`,
-      `${newAttempts} new ${plural(newAttempts, "attempt", "attempts")}`,
-    ]);
+    ).toEqual([`${incomplete} incomplete`, `${notStarted} not started`]);
     await page.keyboard.press("Escape");
     await expect(toFinish).toHaveCount(0);
 

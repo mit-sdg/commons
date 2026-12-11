@@ -164,6 +164,7 @@ export function OpenedStudent({
                       </Cell>
                     ))}
                   {word && <Word>{word}</Word>}
+                  {work?.newAttempt && <Word>new attempt</Word>}
                 </>
               );
             } else {

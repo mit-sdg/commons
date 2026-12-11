@@ -863,18 +863,18 @@ async function gradeAll(stage: Scaffold, plans: Plan[], setup: Setup, indices?: 
   });
 }
 
-/** The new-attempt learners submit a second time after their first attempt was assessed. */
+/**
+ * The new-attempt learners submit a second time after their first attempt was
+ * assessed. The seeded learner keeps the first attempt, the one whose grade stands.
+ */
 async function resubmit(stage: Scaffold, plans: Plan[]) {
   await pool(stage.learners, CONCURRENCY, async (learner, index) => {
     if ((plans[index] as Plan).state !== "new-attempt") return;
     const content = `${learner.name}: revised after feedback. I now tie each claim to an interview and moved the reminder into its own sync.`;
-    const { submission } = await stage.api.call<{ submission: string }>(
-      learner,
-      "/assignments/submit",
-      { assignment: stage.assignment, content },
-    );
-    stage.submissions.set(learner.user, submission);
-    stage.contents.set(learner.user, content);
+    await stage.api.call(learner, "/assignments/submit", {
+      assignment: stage.assignment,
+      content,
+    });
   });
 }
 
@@ -910,7 +910,9 @@ function seededSetup(setup: Setup | undefined): SeededSetup | null {
 function finish(stage: Scaffold, plans: Plan[], notes: string[]): SeededScenario {
   const learners: SeededLearner[] = stage.learners.map((learner, index) => {
     const plan = plans[index] as Plan;
-    const complete = plan.state === "released" || plan.state === "complete";
+    // A new attempt leaves the released grade on the first attempt standing.
+    const complete =
+      plan.state === "released" || plan.state === "complete" || plan.state === "new-attempt";
     return {
       id: learner.user,
       name: learner.name,
@@ -965,8 +967,13 @@ export function expectedOf(learners: readonly SeededLearner[]): ExpectedReadines
   const count = (keep: (learner: SeededLearner) => boolean) => counted.filter(keep).length;
   return {
     counted: counted.length,
-    complete: count((learner) => learner.state === "released" || learner.state === "complete"),
-    released: count((learner) => learner.state === "released"),
+    complete: count(
+      (learner) =>
+        learner.state === "released" ||
+        learner.state === "complete" ||
+        learner.state === "new-attempt",
+    ),
+    released: count((learner) => learner.state === "released" || learner.state === "new-attempt"),
     incomplete: count((learner) => learner.state === "incomplete"),
     notStarted: count((learner) => learner.state === "not-started"),
     newAttempts: count((learner) => learner.state === "new-attempt"),

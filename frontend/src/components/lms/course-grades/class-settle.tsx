@@ -214,6 +214,11 @@ export function SettleList({
                       {name.draft && (
                         <span className="text-muted-foreground">draft</span>
                       )}
+                      {name.newAttempt && (
+                        <span className="text-muted-foreground">
+                          new attempt
+                        </span>
+                      )}
                     </PopoverTrigger>
                     <PopoverContent
                       align="start"

@@ -176,7 +176,9 @@ export interface SettleName {
   lateness: Lateness | null;
   /** A grade someone started and never released. */
   draft: boolean;
-  /** The handed-in attempt. */
+  /** An earlier attempt's grade counts, and a newer attempt has no released grade. */
+  newAttempt: boolean;
+  /** The newest handed-in attempt. */
   submission: string | null;
 }
 
@@ -189,7 +191,8 @@ export interface SettleLine {
 /**
  * Work a row of the policy reads that is left to settle, by assignment in due
  * order: late work that counts as Missing, then handed-in work with no
- * released grade. Each student is named once, and on an assignment a team
+ * released grade, a newer attempt after a graded one included. Each student
+ * is named once, and on an assignment a team
  * submits the team is named once.
  */
 export function toSettle(
@@ -206,7 +209,12 @@ export function toSettle(
       const work = grade.work[assignment.assignment];
       if (!work?.counted) continue;
       const late = work.status === "late" ? work.lateness : null;
-      if (!late && work.status !== "ungraded" && work.status !== "draft")
+      if (
+        !late &&
+        work.status !== "ungraded" &&
+        work.status !== "draft" &&
+        !work.newAttempt
+      )
         continue;
       const student = students.get(grade.student);
       const section =
@@ -229,6 +237,7 @@ export function toSettle(
         through: grade.student,
         lateness: late,
         draft: work.status === "draft",
+        newAttempt: Boolean(work.newAttempt),
         submission:
           handedInAttempt(
             inputs.attempts.filter(

@@ -93,10 +93,6 @@ export function Summary({
   const parts: [string[], string][] = [
     [readiness.incomplete, `${readiness.incomplete.length} incomplete`],
     [readiness.notStarted, `${readiness.notStarted.length} not started`],
-    [
-      readiness.newAttempts,
-      `${readiness.newAttempts.length} new ${readiness.newAttempts.length === 1 ? "attempt" : "attempts"}`,
-    ],
   ];
   const helpList = (entries: [string[], string][]) => (
     <span className="flex flex-col items-start gap-1">
@@ -169,10 +165,25 @@ export function Summary({
           onOpen={onOpen}
           help={<InlineHelp label="To finish">{helpList(parts)}</InlineHelp>}
         />
-        {readiness.withoutFeedback.length > 0 ||
+        {readiness.newAttempts.length > 0 ||
+        readiness.withoutFeedback.length > 0 ||
         readiness.withoutGrader.length > 0 ? (
           <span aria-hidden className="h-4 w-px bg-border max-sm:hidden" />
         ) : null}
+        <Part
+          n={readiness.newAttempts.length}
+          noun={
+            readiness.newAttempts.length === 1 ? "new attempt" : "new attempts"
+          }
+          learners={readiness.newAttempts}
+          onOpen={onOpen}
+          help={
+            <InlineHelp label="New attempts">
+              Handed in after an attempt that was graded. The graded attempt
+              counts until the new one is graded.
+            </InlineHelp>
+          }
+        />
         <Part
           n={readiness.withoutFeedback.length}
           noun="without feedback"

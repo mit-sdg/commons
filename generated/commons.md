@@ -1848,8 +1848,8 @@ Concrete types:
 - `connectCodeVoucher(code: String) : String` — [Commons application](../design/application.md), line 681.
 - `connectDisplayName(username: String, displayName: Any) : String` — [Commons application](../design/application.md), line 689.
 - `connectVerifierChallenge(verifier?: String) : String|Null` — [Commons application](../design/application.md), line 694.
-- `courseGradeInputs(assignments: Seq, releases: Seq, attempts: Seq, ratings: Seq, uses: Seq, unitHours: Number, students: Seq, names: Seq, lectures: Seq, editions: Seq, parts: Seq, participation: Seq, detail: Class, overrides: Seq) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 110.
-- `courseGradesCsv(policy: Json, inputs: Json, sections: Seq, at: Date) : String` — [Course grades](../design/compositions/course/course-grades.md), line 136.
+- `courseGradeInputs(assignments: Seq, releases: Seq, attempts: Seq, ratings: Seq, uses: Seq, unitHours: Number, students: Seq, names: Seq, lectures: Seq, editions: Seq, parts: Seq, participation: Seq, detail: Class, overrides: Seq) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 115.
+- `courseGradesCsv(policy: Json, inputs: Json, sections: Seq, at: Date) : String` — [Course grades](../design/compositions/course/course-grades.md), line 141.
 - `currentAddressing(user: String, holders: Strings, known: Bool, activePeople: Strings, staffPeople: Strings, trashed: Bool, groups: Bool, sections: Bool, ownSection: Any) : Bool` — [Commons application](../design/application.md), line 536.
 - `currentAudienceMembership(user: String, holders: Strings, groupMember: Bool, activeSections: Bool, section: Any, seatStatus: Any, activeStudent: Bool, capabilities: Any) : Bool` — [Commons application](../design/application.md), line 563.
 - `definedSortingPiles(categories: Json, texts: Json) : Json` — [The wall](../design/compositions/live/walls.md), line 241.
@@ -1903,7 +1903,7 @@ Concrete types:
 - `kindCap(kind: String, cap: Number) : Number` — [Relays and their runs](../design/compositions/live/relays.md), line 88.
 - `kindChoices(kind: String, choices: Strings) : Strings` — [Relays and their runs](../design/compositions/live/relays.md), line 80.
 - `kindParts(kind: String, parts: Strings) : Strings` — [Relays and their runs](../design/compositions/live/relays.md), line 84.
-- `lectureSubjectList(lectures: Seq, parts: Seq) : Seq` — [Course grades](../design/compositions/course/course-grades.md), line 113.
+- `lectureSubjectList(lectures: Seq, parts: Seq) : Seq` — [Course grades](../design/compositions/course/course-grades.md), line 118.
 - `lectureSubjects(run: String, parts: Seq) : Seq` — [Lectures](../design/compositions/live/lectures.md), line 45.
 - `legIdentities(legs: Json) : Strings` — [Edits the model proposes](../design/compositions/live/edits.md), line 46.
 - `legMaterials(legs: Json) : Strings` — [Edits the model proposes](../design/compositions/live/edits.md), line 43.
@@ -1923,7 +1923,7 @@ Concrete types:
 - `notificationDiscussionTitle(content: Any) : String` — [Commons application](../design/application.md), line 587.
 - `notificationMailSubject(kind: String, title: String) : String` — [Commons application](../design/application.md), line 596.
 - `openingGroups(picked: Strings, categories: Json, values: Json, value: Json) : Json` — [Relays and their runs](../design/compositions/live/relays.md), line 71.
-- `overrideReplaced(specification: Json, inputs: Json, student: String, at: Date) : String` — [Course grades](../design/compositions/course/course-grades.md), line 122.
+- `overrideReplaced(specification: Json, inputs: Json, student: String, at: Date) : String` — [Course grades](../design/compositions/course/course-grades.md), line 127.
 - `ownsTaskScope(user: String, scope: String) : Boolean` — [Tasks](../design/compositions/tasks/tasks.md), line 116.
 - `parseKind(reply: String) : String` — [Commons application](../design/application.md), line 754.
 - `parsedForm(reply: String) : String` — [Commons application](../design/application.md), line 758.
@@ -1945,7 +1945,7 @@ Concrete types:
 - `placingReading(reply: String, categories: Json, values: Json, removed: Json) : String` — [The wall](../design/compositions/live/walls.md), line 151.
 - `placingReason(reply: String, categories: Json, values: Json, removed: Json) : String` — [The wall](../design/compositions/live/walls.md), line 162.
 - `placingRepairPassage(value: Json, categories: Json, values: Json, removed: Json, notes: String, offering: String, account: String) : String` — [The wall](../design/compositions/live/walls.md), line 143.
-- `policyIsWellFormed(specification: Json) : Bool` — [Course grades](../design/compositions/course/course-grades.md), line 119.
+- `policyIsWellFormed(specification: Json) : Bool` — [Course grades](../design/compositions/course/course-grades.md), line 124.
 - `positionAfter(position: Number) : Number` — [Commons application](../design/application.md), line 777.
 - `positionBefore(position: Number) : Number` — [Commons application](../design/application.md), line 782.
 - `postPreview(content: String) : Record` — [Paged discussion list](../design/compositions/forum/feed-pages.md), line 40.
@@ -1957,8 +1957,8 @@ Concrete types:
 - `relayDraftRepairPassage(passage: String, offering: String, account: String) : String` — [Edits the model proposes](../design/compositions/live/edits.md), line 50.
 - `relayEditLines(reply: String, title: String, legs: Json, materials: Json, piles: Json, notes: Json, description?: String, opening?: String, closing?: String, purposes?: Json, facilitations?: Json, selections?: Json) : Json` — [Edits the model proposes](../design/compositions/live/edits.md), line 63.
 - `relayGiven(relay: String) : String` — [Drafting with the reasoner](../design/compositions/live/drafting.md), line 143.
-- `releaseSummary(value: CourseGradeRelease) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 133.
-- `releasedPolicy(policy: String, name: String, version: Number, specification: Json) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 125.
+- `releaseSummary(value: CourseGradeRelease) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 138.
+- `releasedPolicy(policy: String, name: String, version: Number, specification: Json) : Json` — [Course grades](../design/compositions/course/course-grades.md), line 130.
 - `repairPassage(request: String, offering: String, account: String, documents: Json) : String` — [Commons application](../design/application.md), line 749.
 - `resolveGradingCriteria(criteria: Json, editions: Json) : Json` — [Grading setup and assessment lifecycle](../design/compositions/course/grades.md), line 151.
 - `revisionPassage(request: String, form: String, material: Json, documents: Json) : String` — [Commons application](../design/application.md), line 739.
@@ -1999,7 +1999,7 @@ Concrete types:
 - `sortingPileSubjects(categories: Json) : Json` — [The wall](../design/compositions/live/walls.md), line 238.
 - `staffCapabilities(capabilities: Strings) : Bool` — [Commons application](../design/application.md), line 560.
 - `staffQuestion(holders: Seq, nonStaffAuthor: Any) : Boolean` — [Feeds and thread context](../design/compositions/forum/feed.md), line 32.
-- `studentUsers(students: Seq) : Seq` — [Course grades](../design/compositions/course/course-grades.md), line 116.
+- `studentUsers(students: Seq) : Seq` — [Course grades](../design/compositions/course/course-grades.md), line 121.
 - `subjectIsAddress(subject: String) : Bool` — [Commons application](../design/application.md), line 708.
 - `submissionAllowed(detail: Json, section: String, at: Date) : Bool` — [Commons application](../design/application.md), line 500.
 - `submitterFor(submittedBy: String, section: String, student: String) : String` — [Commons application](../design/application.md), line 506.
@@ -4257,7 +4257,7 @@ the email context of notification subject (subject) of kind (kind) for (user) �
 ### the final course-grade policy
 
 Authored path: `Course.courseGrades.theFinalPolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 105.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 110.
 
 ```view
 the final course-grade policy — inputs (); outputs (final); bindings (policy, name, version, specification) — answers at most one (final)
@@ -5391,7 +5391,7 @@ Former "the controls selected by (posts) in (conversation) for (reader)" — inp
 ### the course-grade policies
 
 Authored path: `Course.courseGrades.thePolicies`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 70.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 75.
 
 ```former
 Former "the course-grade policies" — inputs (); bindings (policy, name, version, author, authorName, savedAt, final); promises exactly one record — forms:
@@ -5410,7 +5410,7 @@ Former "the course-grade policies" — inputs (); bindings (policy, name, versio
 ### the course-grade release history
 
 Authored path: `Course.courseGrades.theReleaseHistory`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 71.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 76.
 
 ```former
 Former "the course-grade release history" — inputs (); bindings (edition, open, openedAt, closedAt, author, authorName, value, summary); promises exactly one record — forms:
@@ -5431,7 +5431,7 @@ Former "the course-grade release history" — inputs (); bindings (edition, open
 ### the course-grade student updates
 
 Authored path: `Course.courseGrades.theStudentUpdates`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 72.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 77.
 
 ```former
 Former "the course-grade student updates" — inputs (); bindings (edition, material, openedAt, value, summary); promises exactly one record — forms:
@@ -5448,7 +5448,7 @@ Former "the course-grade student updates" — inputs (); bindings (edition, mate
 ### the course grades page
 
 Authored path: `Course.courseGrades.theCourseGradesPage`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 69.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 74.
 
 ```former
 Former "the course grades page" — inputs (); bindings (inputs, section, name); promises at most one record — forms:
@@ -10670,8 +10670,8 @@ then
 ### Course.courseGrades.ClearOverride:forbidden
 
 Authored path: `Course.courseGrades.ClearOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 93.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 141.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 98.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/clear-override", requestId, session, student)
@@ -10685,8 +10685,8 @@ then
 ### Course.courseGrades.ClearOverride:success
 
 Authored path: `Course.courseGrades.ClearOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 93.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 141.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 98.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/clear-override", requestId, session, student)
@@ -10700,8 +10700,8 @@ then
 ### Course.courseGrades.ClearOverride:success#2
 
 Authored path: `Course.courseGrades.ClearOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 93.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 141.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 98.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
 
 ```reaction
 when Overriding.clear (subject: student), asked by Course.courseGrades.ClearOverride:success
@@ -10714,8 +10714,8 @@ then
 ### Course.courseGrades.CreatePolicy:forbidden
 
 Authored path: `Course.courseGrades.CreatePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 142.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 83.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
 
 ```reaction
 when RequestBoundary.request (name, path: "/course-grades/create", requestId, session, specification)
@@ -10729,8 +10729,8 @@ then
 ### Course.courseGrades.CreatePolicy:invalid
 
 Authored path: `Course.courseGrades.CreatePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 142.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 83.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
 
 ```reaction
 when RequestBoundary.request (name, path: "/course-grades/create", requestId, session, specification)
@@ -10746,8 +10746,8 @@ then
 ### Course.courseGrades.CreatePolicy:success
 
 Authored path: `Course.courseGrades.CreatePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 142.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 83.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
 
 ```reaction
 when RequestBoundary.request (name, path: "/course-grades/create", requestId, session, specification)
@@ -10764,8 +10764,8 @@ then
 ### Course.courseGrades.CreatePolicy:success#2
 
 Authored path: `Course.courseGrades.CreatePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 142.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 83.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
 
 ```reaction
 when Policymaking.create (at, author: user, name, specification, policy, version), asked by Course.courseGrades.CreatePolicy:success
@@ -10778,8 +10778,8 @@ then
 ### Course.courseGrades.Export:forbidden
 
 Authored path: `Course.courseGrades.Export`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 103.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 143.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 108.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
 
 ```reaction
 when RequestBoundary.request (path: "/grades/export", requestId, session)
@@ -10793,8 +10793,8 @@ then
 ### Course.courseGrades.Export:no-final
 
 Authored path: `Course.courseGrades.Export`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 103.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 143.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 108.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
 
 ```reaction
 when RequestBoundary.request (path: "/grades/export", requestId, session)
@@ -10809,8 +10809,8 @@ then
 ### Course.courseGrades.Export:success
 
 Authored path: `Course.courseGrades.Export`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 103.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 143.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 108.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
 
 ```reaction
 when RequestBoundary.request (path: "/grades/export", requestId, session)
@@ -10829,8 +10829,8 @@ then
 ### Course.courseGrades.MarkFinal:forbidden
 
 Authored path: `Course.courseGrades.MarkFinal`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 86.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 144.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 91.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/mark-final", policy, requestId, session)
@@ -10844,8 +10844,8 @@ then
 ### Course.courseGrades.MarkFinal:success
 
 Authored path: `Course.courseGrades.MarkFinal`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 86.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 144.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 91.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/mark-final", policy, requestId, session)
@@ -10859,8 +10859,8 @@ then
 ### Course.courseGrades.MarkFinal:success#2
 
 Authored path: `Course.courseGrades.MarkFinal`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 86.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 144.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 91.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
 
 ```reaction
 when Policymaking.markFinal (policy), asked by Course.courseGrades.MarkFinal:success
@@ -10873,8 +10873,8 @@ then
 ### Course.courseGrades.Read:forbidden
 
 Authored path: `Course.courseGrades.Read`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 68.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 145.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 73.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/read", requestId, session)
@@ -10888,8 +10888,8 @@ then
 ### Course.courseGrades.Read:success
 
 Authored path: `Course.courseGrades.Read`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 68.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 145.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 73.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/read", requestId, session)
@@ -10903,8 +10903,8 @@ then
 ### Course.courseGrades.ReadPolicy:forbidden
 
 Authored path: `Course.courseGrades.ReadPolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 73.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/policy", policy, requestId, session)
@@ -10918,8 +10918,8 @@ then
 ### Course.courseGrades.ReadPolicy:missing
 
 Authored path: `Course.courseGrades.ReadPolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 73.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/policy", policy, requestId, session)
@@ -10934,8 +10934,8 @@ then
 ### Course.courseGrades.ReadPolicy:success
 
 Authored path: `Course.courseGrades.ReadPolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 73.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 146.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 78.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/policy", policy, requestId, session)
@@ -10951,8 +10951,8 @@ then
 ### Course.courseGrades.ReadVersion:forbidden
 
 Authored path: `Course.courseGrades.ReadVersion`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 75.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 80.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 152.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/version", policy, requestId, session, version)
@@ -10966,8 +10966,8 @@ then
 ### Course.courseGrades.ReadVersion:missing
 
 Authored path: `Course.courseGrades.ReadVersion`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 75.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 80.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 152.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/version", policy, requestId, session, version)
@@ -10982,8 +10982,8 @@ then
 ### Course.courseGrades.ReadVersion:success
 
 Authored path: `Course.courseGrades.ReadVersion`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 75.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 147.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 80.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 152.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/version", policy, requestId, session, version)
@@ -10998,8 +10998,8 @@ then
 ### Course.courseGrades.RemovePolicy:forbidden
 
 Authored path: `Course.courseGrades.RemovePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 85.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 90.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 153.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/remove", policy, requestId, session)
@@ -11013,8 +11013,8 @@ then
 ### Course.courseGrades.RemovePolicy:success
 
 Authored path: `Course.courseGrades.RemovePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 85.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 90.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 153.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/remove", policy, requestId, session)
@@ -11028,8 +11028,8 @@ then
 ### Course.courseGrades.RemovePolicy:success#2
 
 Authored path: `Course.courseGrades.RemovePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 85.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 148.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 90.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 153.
 
 ```reaction
 when Policymaking.remove (policy), asked by Course.courseGrades.RemovePolicy:success
@@ -11042,8 +11042,8 @@ then
 ### Course.courseGrades.RenamePolicy:forbidden
 
 Authored path: `Course.courseGrades.RenamePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 154.
 
 ```reaction
 when RequestBoundary.request (name, path: "/course-grades/rename", policy, requestId, session)
@@ -11057,8 +11057,8 @@ then
 ### Course.courseGrades.RenamePolicy:success
 
 Authored path: `Course.courseGrades.RenamePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 154.
 
 ```reaction
 when RequestBoundary.request (name, path: "/course-grades/rename", policy, requestId, session)
@@ -11072,8 +11072,8 @@ then
 ### Course.courseGrades.RenamePolicy:success#2
 
 Authored path: `Course.courseGrades.RenamePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 149.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 154.
 
 ```reaction
 when Policymaking.rename (name, policy), asked by Course.courseGrades.RenamePolicy:success
@@ -11086,8 +11086,8 @@ then
 ### Course.courseGrades.SavePolicy:forbidden
 
 Authored path: `Course.courseGrades.SavePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 79.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 155.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/save", policy, requestId, session, specification, version)
@@ -11101,8 +11101,8 @@ then
 ### Course.courseGrades.SavePolicy:invalid
 
 Authored path: `Course.courseGrades.SavePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 79.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 155.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/save", policy, requestId, session, specification, version)
@@ -11118,8 +11118,8 @@ then
 ### Course.courseGrades.SavePolicy:success
 
 Authored path: `Course.courseGrades.SavePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 79.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 155.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/save", policy, requestId, session, specification, version)
@@ -11136,8 +11136,8 @@ then
 ### Course.courseGrades.SavePolicy:success#2
 
 Authored path: `Course.courseGrades.SavePolicy`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 79.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 150.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 84.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 155.
 
 ```reaction
 when Policymaking.save (at, author: user, policy, specification, version, result.version: saved), asked by Course.courseGrades.SavePolicy:success
@@ -11150,8 +11150,8 @@ then
 ### Course.courseGrades.SetOverride:forbidden
 
 Authored path: `Course.courseGrades.SetOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 94.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 156.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/override", policy, reason, requestId, session, student, value)
@@ -11165,8 +11165,8 @@ then
 ### Course.courseGrades.SetOverride:no-policy
 
 Authored path: `Course.courseGrades.SetOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 94.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 156.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/override", policy, reason, requestId, session, student, value)
@@ -11182,8 +11182,8 @@ then
 ### Course.courseGrades.SetOverride:not-a-student
 
 Authored path: `Course.courseGrades.SetOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 94.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 156.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/override", policy, reason, requestId, session, student, value)
@@ -11198,8 +11198,8 @@ then
 ### Course.courseGrades.SetOverride:success
 
 Authored path: `Course.courseGrades.SetOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 94.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 156.
 
 ```reaction
 when RequestBoundary.request (path: "/course-grades/override", policy, reason, requestId, session, student, value)
@@ -11218,8 +11218,8 @@ then
 ### Course.courseGrades.SetOverride:success#2
 
 Authored path: `Course.courseGrades.SetOverride`.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 89.
-- Covered by [Course grades](../design/compositions/course/course-grades.md), line 151.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 94.
+- Covered by [Course grades](../design/compositions/course/course-grades.md), line 156.
 
 ```reaction
 when Overriding.set (at, author: user, reason, replaced, subject: student, value, override), asked by Course.courseGrades.SetOverride:success
