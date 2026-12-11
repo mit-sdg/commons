@@ -22,6 +22,7 @@ import {
   statusWord,
   TEAM_KIND,
 } from "./class-helpers";
+import { LateWork } from "./class-late";
 import { OverrideBox } from "./class-override";
 
 /** One rating as a coloured chip; a ring marks a rating a skill row counted. */
@@ -73,7 +74,7 @@ function Word({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The opened student: groups and their rows, the By skill grid, the sum, and the override. */
+/** The opened student: late work, groups and their rows, the By skill grid, the sum, and the override. */
 export function OpenedStudent({
   grade,
   inputs,
@@ -119,6 +120,12 @@ export function OpenedStudent({
 
   return (
     <div className="grid max-w-4xl gap-4 text-sm whitespace-normal">
+      <LateWork
+        grade={grade}
+        inputs={inputs}
+        readOnly={readOnly}
+        onChanged={onChanged}
+      />
       {grade.groups.map((group) => (
         <section key={group.key} className="grid gap-1.5">
           <h4 className="flex flex-wrap items-baseline gap-x-3 font-semibold">

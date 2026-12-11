@@ -18,7 +18,10 @@ import {
   differingStudents,
   groupShare,
   headline,
+  howLate,
   isFiltered,
+  lateDayOffer,
+  lateWork,
   leftOut,
   matchesFilters,
   movedPolicyGrade,
@@ -212,6 +215,100 @@ describe("filters", () => {
       "Fewer than 70% of lectures, grade at most B",
     );
     expect(reasonOf(ben)).toBe("Illness in November");
+  });
+});
+
+describe("late work", () => {
+  const HOUR = 3_600_000;
+  const work = (
+    assignment: string,
+    status: string,
+    counted = true,
+    days: { standing: number | null; needed: number } | null = {
+      standing: null,
+      needed: 1,
+    },
+  ) => ({
+    assignment,
+    status,
+    counted,
+    lateness:
+      status === "late" || status === "lateRated"
+        ? { submittedAt: "2026-09-21T04:00:00.000Z", lateMs: 5 * HOUR, days }
+        : null,
+  });
+  const withWork = (...entries: ReturnType<typeof work>[]) =>
+    grade("ana", 2, {
+      work: Object.fromEntries(
+        entries.map((entry) => [entry.assignment, entry]),
+      ) as never,
+    });
+
+  test("Late lists students with late work a row counts as Missing", () => {
+    const late = { ...NO_FILTERS, filter: { chip: "late" as const } };
+    const matches = (student: StudentGrade) =>
+      matchesFilters(student, undefined, policy, late);
+    expect(matches(withWork(work("e1", "rated"), work("e2", "late")))).toBe(
+      true,
+    );
+    expect(matches(withWork(work("e1", "lateRated")))).toBe(false);
+    expect(matches(withWork(work("e1", "late", false)))).toBe(false);
+    expect(matches(withWork(work("e1", "missing")))).toBe(false);
+    expect(
+      lateWork(withWork(work("e1", "late"), work("e2", "late", false))).map(
+        (row) => row.assignment,
+      ),
+    ).toEqual(["e1"]);
+  });
+
+  test("how late rounds up at the smallest unit shown", () => {
+    expect(howLate(1)).toBe("1 minute late");
+    expect(howLate(12 * 60_000)).toBe("12 minutes late");
+    expect(howLate(HOUR)).toBe("1 hour late");
+    expect(howLate(HOUR + 1)).toBe("2 hours late");
+    expect(howLate(24 * HOUR)).toBe("1 day late");
+    expect(howLate(25.5 * HOUR)).toBe("1 day 2 hours late");
+    expect(howLate(72 * HOUR)).toBe("3 days late");
+  });
+
+  test("late days are offered when the limit and the balance cover the total", () => {
+    const terms = { perItemLimit: 5, remaining: 3 };
+    expect(lateDayOffer({ standing: null, needed: 2 }, terms)).toEqual({
+      use: "Use 2 late days",
+      total: 2,
+    });
+    expect(lateDayOffer({ standing: 0, needed: 1 }, terms)).toEqual({
+      use: "Use 1 late day",
+      total: 1,
+    });
+    expect(lateDayOffer({ standing: 1, needed: 2 }, terms)).toEqual({
+      use: "Use 1 more late day",
+      total: 2,
+    });
+    expect(
+      lateDayOffer({ standing: 1, needed: 2 }, { ...terms, remaining: 1 }),
+    ).toEqual({ use: "Use 1 more late day", total: 2 });
+  });
+
+  test("days the balance or the limit can't cover are named, not offered", () => {
+    expect(
+      lateDayOffer(
+        { standing: null, needed: 3 },
+        { perItemLimit: 5, remaining: 1 },
+      ),
+    ).toEqual({ needs: "Needs 3 late days" });
+    expect(
+      lateDayOffer(
+        { standing: 1, needed: 3 },
+        { perItemLimit: 5, remaining: 1 },
+      ),
+    ).toEqual({ needs: "Needs 2 more late days" });
+    expect(
+      lateDayOffer(
+        { standing: null, needed: 3 },
+        { perItemLimit: 2, remaining: 9 },
+      ),
+    ).toEqual({ needs: "Needs 3 late days, at most 2 per assignment" });
   });
 });
 

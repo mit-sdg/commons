@@ -269,6 +269,88 @@ describe("late days on an assignment submitted by each section", () => {
   });
 });
 
+describe("staff spend a student's late days", () => {
+  test("a first use is applied once, within the balance, and changed from there", async () => {
+    const room = await classroom();
+    const { edge, dana, sam, exercise } = room;
+    await configureLateDays(room);
+    const apply = (days: number) =>
+      post(
+        edge,
+        "/late-days/staff-apply",
+        { learner: sam.user, assignment: exercise, days },
+        dana.cookie,
+      );
+
+    expect(await apply(6)).toMatchObject({ status: 400, body: { error: "INVALID_REQUEST" } });
+    await edge.application.whenIdle();
+    expect(await usesOf(room, sam)).toEqual([]);
+
+    expect(await apply(2)).toMatchObject({ status: 200 });
+    await edge.application.whenIdle();
+    expect(await usesOf(room, sam)).toEqual([[exercise, 2, "APPLIED"]]);
+
+    expect(await apply(1)).toMatchObject({ status: 409, body: { error: "CONFLICT" } });
+    expect(
+      await post(
+        edge,
+        "/late-days/staff-change",
+        { learner: sam.user, assignment: exercise, days: 3 },
+        dana.cookie,
+      ),
+    ).toMatchObject({ status: 200 });
+    await edge.application.whenIdle();
+    expect(await usesOf(room, sam)).toEqual([[exercise, 3, "APPLIED"]]);
+  });
+
+  test("an archived assignment still takes them", async () => {
+    const room = await classroom();
+    const { edge, dana, sam } = room;
+    await configureLateDays(room);
+    const { lab } = await publishLab(room);
+    await post(edge, "/assignments/archive", { assignment: lab }, dana.cookie);
+    await edge.application.whenIdle();
+
+    expect(
+      await post(edge, "/late-days/apply", { assignment: lab, days: 1 }, sam.cookie),
+    ).toMatchObject({ status: 404 });
+    expect(
+      await post(
+        edge,
+        "/late-days/staff-apply",
+        { learner: sam.user, assignment: lab, days: 1 },
+        dana.cookie,
+      ),
+    ).toMatchObject({ status: 200 });
+    await edge.application.whenIdle();
+    expect(await usesOf(room, sam)).toEqual([[lab, 1, "APPLIED"]]);
+  });
+
+  test("a team's assignment, another assignment, a non-student, and a caller without student records are refused", async () => {
+    const room = await classroom();
+    const { edge, dana, noah, sam, project, exercise } = room;
+    await configureLateDays(room);
+    const apply = (body: { learner: string; assignment: string }, cookie: string) =>
+      post(edge, "/late-days/staff-apply", { ...body, days: 1 }, cookie);
+
+    expect(await apply({ learner: sam.user, assignment: project }, dana.cookie)).toMatchObject({
+      status: 409,
+      body: { error: "CONFLICT" },
+    });
+    for (const [body, cookie] of [
+      [{ learner: sam.user, assignment: crypto.randomUUID() }, dana.cookie],
+      [{ learner: noah.user, assignment: exercise }, dana.cookie],
+      [{ learner: sam.user, assignment: exercise }, noah.cookie],
+    ] as const)
+      expect(await apply(body, cookie)).toMatchObject({
+        status: 404,
+        body: { error: "NOT_FOUND" },
+      });
+    await edge.application.whenIdle();
+    expect(await usesOf(room, sam)).toEqual([]);
+  });
+});
+
 describe("a due override for a section", () => {
   test("set through one member, every current member reads it, and clearing through any member clears it", async () => {
     const room = await classroom();

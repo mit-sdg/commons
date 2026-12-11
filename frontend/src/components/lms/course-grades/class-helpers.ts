@@ -13,13 +13,19 @@ import type {
   ShowAs,
   StudentGrade,
 } from "@/lib/course-grades";
-import { gradeOrder, nearCutoff, showAverage } from "@/lib/course-grades";
+import {
+  gradeOrder,
+  lateDayCap,
+  nearCutoff,
+  showAverage,
+} from "@/lib/course-grades";
 import {
   type AssignmentInput,
   belowC,
   countedAssignments,
   type GradeLine,
   holdReasons,
+  type Lateness,
   type RatingName,
   TEAM_KIND,
   type WorkStatus,
@@ -92,13 +98,20 @@ export function withDividers(
 
 /* ---------- Filters ---------- */
 
-export type Chip = "changed" | "everyone" | "near" | "belowC" | "adjusted";
+export type Chip =
+  | "changed"
+  | "everyone"
+  | "near"
+  | "belowC"
+  | "late"
+  | "adjusted";
 
 /** The chips always shown; Changed joins them while comparing. */
 export const CHIPS: [Chip, string][] = [
   ["everyone", "Everyone"],
   ["near", "Near a line"],
   ["belowC", "Below C"],
+  ["late", "Late"],
   ["adjusted", "Overrides and attendance"],
 ];
 
@@ -117,6 +130,55 @@ export const NO_FILTERS: Filters = {
   search: "",
   section: "",
 };
+
+export interface LateRow {
+  assignment: string;
+  lateness: Lateness;
+}
+
+/** The work a row of the policy reads that counts as Missing because it was handed in late. */
+export function lateWork(grade: StudentGrade): LateRow[] {
+  return Object.values(grade.work).flatMap((work) =>
+    work.status === "late" && work.counted && work.lateness
+      ? [{ assignment: work.assignment, lateness: work.lateness }]
+      : [],
+  );
+}
+
+/** "12 minutes late", "5 hours late", "1 day 2 hours late", rounded up at the smallest unit shown. */
+export function howLate(lateMs: number): string {
+  const minutes = Math.ceil(lateMs / 60_000);
+  if (minutes < 60) return `${plural(minutes, "minute", "minutes")} late`;
+  const hours = Math.ceil(lateMs / 3_600_000);
+  if (hours < 24) return `${plural(hours, "hour", "hours")} late`;
+  const days = plural(Math.floor(hours / 24), "day", "days");
+  return hours % 24 === 0
+    ? `${days} late`
+    : `${days} ${plural(hours % 24, "hour", "hours")} late`;
+}
+
+/**
+ * What a late piece of work offers for late days: the button's words and the
+ * total to set, or why the student's days can't cover it.
+ */
+export function lateDayOffer(
+  days: NonNullable<Lateness["days"]>,
+  terms: { perItemLimit: number; remaining: number },
+): { use: string; total: number } | { needs: string } {
+  const standing = days.standing ?? 0;
+  const more = days.needed - standing;
+  const words =
+    standing > 0
+      ? plural(more, "more late day", "more late days")
+      : plural(more, "late day", "late days");
+  if (days.needed > terms.perItemLimit)
+    return {
+      needs: `Needs ${plural(days.needed, "late day", "late days")}, at most ${terms.perItemLimit} per assignment`,
+    };
+  return days.needed <= lateDayCap({ ...terms, applied: standing })
+    ? { use: `Use ${words}`, total: days.needed }
+    : { needs: `Needs ${words}` };
+}
 
 /** Whether a grade is limited by attendance or overridden. */
 export const adjusted = (grade: StudentGrade) =>
@@ -149,6 +211,8 @@ export function matchesFilters(
       return nearCutoff(grade, policy);
     case "belowC":
       return grade.grade !== null && belowC(policy, grade.grade);
+    case "late":
+      return lateWork(grade).length > 0;
     case "adjusted":
       return adjusted(grade);
     default:
@@ -496,7 +560,7 @@ export function statusWord(status: WorkStatus, missing: number): string | null {
     case "missing":
       return `missing: ${missing}`;
     case "late":
-      return `late, no late days: ${missing}`;
+      return `late: ${missing}`;
     case "lateRated":
       return "late, counted";
     case "excused":

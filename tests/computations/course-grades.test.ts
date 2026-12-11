@@ -17,6 +17,8 @@ import {
 } from "../../src/computations/course-grades.ts";
 
 const day = (n: number) => new Date(Date.UTC(2026, 8, n, 4)).toISOString();
+const minutesAfter = (n: number, minutes: number) =>
+  new Date(new Date(day(n)).getTime() + minutes * 60_000).toISOString();
 const DUE_BY = new Date(day(30));
 const AT = new Date(day(30));
 
@@ -195,6 +197,55 @@ describe("work that counts", () => {
     });
     i.uses.push({ learner: "ana", item: "e2", days: 1 });
     expect(grade(policy({ late: "missing" }), i).work.e2!.status).toBe("rated");
+  });
+
+  test("work handed in within the grace is on time, after late days and a due override too", () => {
+    const grace = policy({ graceMinutes: 60 });
+    const i = inputs();
+    i.attempts[1]!.submittedAt = minutesAfter(20, 60);
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2).toMatchObject({ status: "rated", value: 2, lateness: null });
+    i.attempts[1]!.submittedAt = minutesAfter(20, 61);
+    expect(grade(grace, i).work.e2!.status).toBe("late");
+
+    i.attempts[1]!.submittedAt = minutesAfter(21, 30);
+    i.uses.push({ learner: "ana", item: "e2", days: 1 });
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2!.status).toBe("rated");
+
+    i.uses.pop();
+    i.releases[1]!.dueOverride = day(21);
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2!.status).toBe("rated");
+  });
+
+  test("late work says when it was handed in, how late, and the late days that cover it", () => {
+    const i = inputs();
+    const submittedAt = minutesAfter(21, 30);
+    i.attempts[1]!.submittedAt = submittedAt;
+    expect(grade(policy(), i).work.e1!.lateness).toBeNull();
+    expect(grade(policy(), i).work.e2!.lateness).toEqual({
+      submittedAt,
+      lateMs: 24.5 * 3_600_000,
+      days: { standing: null, needed: 2 },
+    });
+    expect(grade(policy({ late: "graded" }), i).work.e2).toMatchObject({
+      status: "lateRated",
+      lateness: { days: { standing: null, needed: 2 } },
+    });
+    expect(grade(policy({ graceMinutes: 60 }), i).work.e2!.lateness!.days).toEqual({
+      standing: null,
+      needed: 1,
+    });
+
+    i.uses.push({ learner: "ana", item: "e2", days: 0 });
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: 0, needed: 2 });
+    i.uses[0]!.days = 1;
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: 1, needed: 2 });
+
+    i.unitHours = 48;
+    i.uses.pop();
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: null, needed: 1 });
   });
 
   test("NOT_ASSESSED is left out of its assignment's average", () => {
@@ -470,6 +521,11 @@ describe("the download and the policy's shape", () => {
     expect(policyIsWellFormed({ specification: { ...policy(), late: "sometimes" } as never })).toBe(
       false,
     );
+    expect(policyIsWellFormed({ specification: policy({ graceMinutes: 60 }) })).toBe(true);
+    for (const graceMinutes of [-1, Number.NaN, "60"])
+      expect(policyIsWellFormed({ specification: { ...policy(), graceMinutes } as never })).toBe(
+        false,
+      );
     const p = policy();
     p.groups[0]!.rows.push({
       key: "x",
@@ -547,7 +603,7 @@ describe("work submitted by each section", () => {
     const i = sectionInputs();
     for (const row of i.attempts) if (row.assignment === "e2") row.submittedAt = day(21);
     i.uses.push({ learner: "ana", item: "e2", days: 2 }, { learner: "dee", item: "e2", days: 2 });
-    expect(onE2(i, "ana").status).toBe("late");
+    expect(onE2(i, "ana")).toMatchObject({ status: "late", lateness: { days: null } });
     i.assignments[1]!.submittedBy = "STUDENT";
     expect(onE2(i, "dee").status).toBe("rated");
   });

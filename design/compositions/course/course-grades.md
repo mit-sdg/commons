@@ -1,9 +1,9 @@
 # Course grades
 
 Course staff turn released competency ratings into a course grade. A policy
-says how: the value of each rating and of missing work, what late work without
-late days counts as, groups of assignments or skills with their weights, an
-attendance rule, and the grade lines. Staff try policies side by side, record
+says how: the value of each rating and of missing work, a grace period, what
+late work without late days counts as, groups of assignments or skills with
+their weights, an attendance rule, and the grade lines. Staff try policies side by side, record
 the few judgments a policy can't make as overrides, and download the final
 grades.
 
@@ -45,7 +45,16 @@ assignment the student wasn't assigned are left out, and the remaining weights
 scale up. Work past the student's own due date, with their due override and
 late days (none count on an assignment submitted by each section), with
 nothing handed in counts as the policy's Missing value; work handed in after
-that date counts as Missing or as graded, by the policy's rule.
+that date plus the policy's grace period counts as Missing or as graded, by
+the policy's rule. Only this calculation reads the grace period: the
+assignment pages and the submissions export call the same work late.
+Late work carries when it was handed in, how late it was, and on an
+assignment submitted by each student the late days standing on it and the
+total that would cover it, so the page offers staff the two corrections:
+spending the student's late days through `/late-days/staff-apply` or
+`/late-days/staff-change`, or setting the student's due date to the moment the
+work was handed in through `/assignments/set-due-override`. Both change the
+student's records, and the page reads the class again.
 A competency assignment averages its skills by the policy's skill weights,
 leaving out `NOT_ASSESSED`; a points assignment counts its share of the rating
 range. A skill row follows one skill across the term by its latest, best, or
@@ -108,7 +117,7 @@ studentUsers(students: Seq) : Seq
   Lists the active students' identities.
 
 policyIsWellFormed(specification: Json) : Bool
-  Says whether a value is a complete policy: rating values, Missing, the late rule, skill weights, groups with rows, attendance rules, the grade set, and both sets of lines.
+  Says whether a value is a complete policy: rating values, Missing, the late rule, a grace period of no minutes or more when one is given, skill weights, groups with rows, attendance rules, the grade set, and both sets of lines.
 
 overrideReplaced(specification: Json, inputs: Json, student: String, at: Date) : String
   Answers the student's grade under the policy after the attendance rule, as of now.

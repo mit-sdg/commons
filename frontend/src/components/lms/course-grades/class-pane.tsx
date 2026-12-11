@@ -18,6 +18,7 @@ import {
   type Filters,
   headline,
   isFiltered,
+  lateWork,
   leftOut,
   matchesFilters,
   NO_FILTERS,
@@ -94,19 +95,30 @@ export function ClassPane({
     !comparison && "chip" in filters.filter && filters.filter.chip === "changed"
       ? { ...filters, filter: { chip: "everyone" } }
       : filters;
+  // Under Late, the open student stays listed once their late work is
+  // squared, so the grade is seen to move; search and the section still apply.
+  const onLate = "chip" in shown.filter && shown.filter.chip === "late";
   const visible = grades.filter((grade) =>
     matchesFilters(
       grade,
       students.get(grade.student),
       policy,
-      shown,
+      onLate && grade.student === open
+        ? { ...shown, filter: { chip: "everyone" } }
+        : shown,
       comparison ? differ : null,
     ),
   );
   const filtered = isFiltered(shown);
-  const chips: [Chip, string, number?][] = comparison
-    ? [["changed", "Changed", differ.size], ...CHIPS]
-    : CHIPS;
+  const late = grades.filter((grade) => lateWork(grade).length > 0).length;
+  const chips: [Chip, string, number?][] = [
+    ...(comparison
+      ? ([["changed", "Changed", differ.size]] as [Chip, string, number][])
+      : []),
+    ...CHIPS.map(([chip, label]): [Chip, string, number?] =>
+      chip === "late" ? [chip, label, late] : [chip, label],
+    ),
+  ];
 
   function choose(key: string | null) {
     compare.onSelect(key);
@@ -313,7 +325,18 @@ export function ClassPane({
                 key={chip}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setFilters({ ...filters, filter: { chip } })}
+                onClick={() => {
+                  // Late opens on late work only: a student opened elsewhere closes.
+                  if (
+                    chip === "late" &&
+                    !grades.some(
+                      (grade) =>
+                        grade.student === open && lateWork(grade).length > 0,
+                    )
+                  )
+                    setOpen(null);
+                  setFilters({ ...filters, filter: { chip } });
+                }}
                 className={cn(
                   PILL,
                   "py-0.5",
