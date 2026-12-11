@@ -68,26 +68,13 @@ export function ClassPane({
   const median = medianGrade(grades, policy);
   const differ = useMemo(
     () =>
-      comparison
-        ? differingStudents(grades, policy, comparison)
-        : new Set<string>(),
-    [grades, policy, comparison],
+      comparison ? differingStudents(grades, comparison) : new Set<string>(),
+    [grades, comparison],
   );
   const said = headline({
     grades,
     median: median === null ? null : showLetter(median, policy, showAs),
-    comparison: comparison
-      ? {
-          differ: differ.size,
-          by:
-            comparison.copies &&
-            ![...comparison.copies.values()].some(
-              (copy) => copy.kind === "letter",
-            )
-              ? "average"
-              : "letter",
-        }
-      : null,
+    comparison: comparison ? { differ: differ.size } : null,
   });
   const hint = notCountedHint(leftOut(grades), policy.missing);
   const [listed, setListed] = useState(false);
@@ -141,7 +128,7 @@ export function ClassPane({
             grades: new Map(
               comparison.grades.map((grade) => [grade.student, grade]),
             ),
-            copies: comparison.copies,
+            letters: comparison.letters,
             differ,
           }
         : null,
@@ -260,7 +247,7 @@ export function ClassPane({
         highlighted={
           filtered ? new Set(visible.map((grade) => grade.student)) : null
         }
-        compared={comparison && !comparison.copies ? comparison.policy : null}
+        compared={comparison && !comparison.letters ? comparison.policy : null}
         nameOf={nameOf}
         onOpen={openStudent}
       />

@@ -7,7 +7,6 @@ import type {
   ShowAs,
   StudentGrade,
 } from "@/lib/course-grades";
-import type { CopyShows } from "./class-helpers";
 
 /** The policy open in the pane: saved, or new and not saved yet. */
 export interface OpenPolicy {
@@ -60,8 +59,8 @@ export interface Comparison {
   policy: CoursePolicy;
   /** Each student's grade under the compared policy; empty for what students see. */
   grades: StudentGrade[];
-  /** For what students see: what each student's current copy shows. */
-  copies: Map<string, CopyShows> | null;
+  /** For what students see: the letter each student reads. */
+  letters: Map<string, string> | null;
   differsIn: string[];
 }
 

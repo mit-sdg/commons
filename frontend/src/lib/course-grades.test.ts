@@ -312,6 +312,12 @@ describe("the class at a glance", () => {
     ]);
   });
 
+  test("an A+ counts as an A in the counts and the median", () => {
+    const plus = [grade(3.9, "A+"), grade(3.5, "A"), grade(3.0, "B")];
+    expect(letterCounts(plus, policy)[0]).toEqual({ grade: "A", count: 2 });
+    expect(medianGrade(plus, policy)).toBe("A");
+  });
+
   test("medianGrade takes the middle letter of students with a grade", () => {
     expect(medianGrade(class_, policy)).toBe("B");
     expect(medianGrade(class_.slice(3), policy)).toBe("C");

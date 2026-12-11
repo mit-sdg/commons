@@ -10,11 +10,10 @@ import {
 } from "@/lib/course-grades";
 import { cn } from "@/lib/utils";
 import {
-  type CopyShows,
   movedPolicyGrade,
   reasonOf,
-  showCopy,
   showLetter,
+  showReleased,
   type TableRow,
 } from "./class-helpers";
 
@@ -83,7 +82,7 @@ export function ClassTable({
   compared: {
     policy: CoursePolicy;
     grades: Map<string, StudentGrade>;
-    copies: ReadonlyMap<string, CopyShows> | null;
+    letters: ReadonlyMap<string, string> | null;
     differ: ReadonlySet<string>;
   } | null;
   showReasons: boolean;
@@ -160,11 +159,14 @@ export function ClassTable({
             const isOpen = open === grade.student;
             // While comparing, a student who changes shows the other letter first: "C → B".
             const theirs = compared?.grades.get(grade.student) ?? null;
-            const copy = compared?.copies?.get(grade.student) ?? null;
             const was =
               compared && compared.differ.has(grade.student)
-                ? compared.copies
-                  ? copy && showCopy(copy, compared.policy, showAs)
+                ? compared.letters
+                  ? showReleased(
+                      compared.letters.get(grade.student) ?? null,
+                      compared.policy,
+                      showAs,
+                    )
                   : theirs &&
                     showGrade(
                       { ...theirs, grade: theirs.policyGrade, override: null },

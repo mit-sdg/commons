@@ -4,12 +4,9 @@
  * the By skill grid. The pane's components render what these return.
  */
 import type {
-  CourseGradeCard,
   CourseGradeInputs,
-  CourseGradesPage,
   CoursePolicy,
   ReleaseEntry,
-  ReleaseSettings,
   ShowAs,
   StudentGrade,
 } from "@/lib/course-grades";
@@ -17,14 +14,14 @@ import {
   gradeOrder,
   lateDayCap,
   nearCutoff,
-  showAverage,
+  overrideValues,
 } from "@/lib/course-grades";
 import {
   type AssignmentInput,
   belowC,
   countedAssignments,
   type GradeLine,
-  holdReasons,
+  gradeRank,
   type Lateness,
   type RatingName,
   TEAM_KIND,
@@ -34,7 +31,6 @@ import {
   handedInAttempt,
   submitterFor,
 } from "../../../../../src/computations/coursework.ts";
-import { currentCopies, releaseOf } from "./release-helpers";
 
 export type { AssignmentInput, RatingName, WorkStatus };
 export { TEAM_KIND };
@@ -333,7 +329,11 @@ export function matchesFilters(
     return false;
   if (filters.section && student?.section !== filters.section) return false;
   const { filter } = filters;
-  if ("letter" in filter) return grade.grade === filter.letter;
+  if ("letter" in filter)
+    return (
+      grade.grade !== null &&
+      gradeOrder(policy)[gradeRank(policy, grade.grade)] === filter.letter
+    );
   switch (filter.chip) {
     case "changed":
       return changed === null || changed.has(grade.student);
@@ -391,20 +391,13 @@ export function headline({
   grades: readonly StudentGrade[];
   /** The median letter as shown, or null when no student has a grade. */
   median: string | null;
-  /**
-   * While comparing: how many students differ under it, and whether they
-   * differ by letter or, for copies released without letters, by average.
-   */
-  comparison: {
-    differ: number;
-    by?: "letter" | "average";
-  } | null;
+  /** While comparing: how many students differ under it. */
+  comparison: { differ: number } | null;
 }): string {
   if (comparison) {
     const n = comparison.differ;
-    const what = comparison.by === "average" ? "average" : "letter";
-    if (n === 0) return `No student changes ${what}`;
-    return `${plural(n, "student changes", "students change")} ${what}`;
+    if (n === 0) return "No student changes letter";
+    return `${plural(n, "student changes", "students change")} letter`;
   }
   if (grades.length === 0) return "No students yet";
   if (median === null) return "No grades yet";
@@ -428,97 +421,45 @@ export function differentLetters(
 
 /* ---------- What students see ---------- */
 
-/** What one student's current copy shows: held, a letter, or an average on the rating scale. */
-export type CopyShows =
-  | { kind: "held" }
-  | { kind: "letter"; letter: string; includeOverrides: boolean }
-  | { kind: "average"; average: number | null };
-
-/** What a card shows, under the settings it was released with. */
-export function copyShows(
-  card: CourseGradeCard,
-  settings: ReleaseSettings,
-): CopyShows {
-  if (card.status === "held") return { kind: "held" };
-  if (card.letter !== null)
-    return {
-      kind: "letter",
-      letter: card.letter,
-      includeOverrides: settings.includeOverrides,
-    };
-  return { kind: "average", average: card.average };
+/** The letter each student reads in a release of final grades; a student it leaves out has none. */
+export function lettersShown(entry: ReleaseEntry): Map<string, string> {
+  return new Map(Object.entries(entry.release?.letters ?? {}));
 }
 
-/** What each student's current copy shows: their update when newer, else the release's card. */
-export function copiesShown(
-  page: Pick<CourseGradesPage, "updates">,
-  entry: ReleaseEntry,
-): Map<string, CopyShows> {
-  const release = releaseOf(entry);
-  const shown = new Map<string, CopyShows>();
-  if (!release) return shown;
-  for (const [student, card] of currentCopies(page, entry))
-    shown.set(student, copyShows(card, release.settings));
-  return shown;
-}
-
-/**
- * Whether a copy shows something other than what the open policy gives
- * today: letter against letter when the copy shows one, average against
- * average otherwise. A held copy differs only once the student is no longer
- * held.
- */
-export function copyDiffers(
-  copy: CopyShows,
+/** Whether a student reads something other than the grade the open policy gives today. */
+export function letterDiffers(
+  letter: string | null,
   grade: StudentGrade,
-  policy: CoursePolicy,
 ): boolean {
-  switch (copy.kind) {
-    case "held":
-      return holdReasons(policy, grade).length === 0;
-    case "letter":
-      return (
-        copy.letter !==
-        (copy.includeOverrides ? grade.grade : grade.policyGrade)
-      );
-    default:
-      return copy.average !== grade.average;
-  }
+  return letter !== grade.grade;
 }
 
-/** A copy in the Compared column: "Held", its letter as Show as shows it, or its average. */
-export function showCopy(
-  copy: CopyShows,
+/** A released letter in the Compared column, as Show as shows it; "–" for a student with none. */
+export function showReleased(
+  letter: string | null,
   policy: CoursePolicy,
   showAs: ShowAs,
 ): string {
-  switch (copy.kind) {
-    case "held":
-      return "Held";
-    case "letter":
-      return showLetter(copy.letter, policy, showAs);
-    default:
-      return showAverage(copy.average, policy, showAs);
-  }
+  return letter === null ? "–" : showLetter(letter, policy, showAs);
 }
 
-/** The students who differ under a comparison: by copy for what students see, else by policy letter. */
+/** The students who differ under a comparison: by released letter for what students see, else by policy letter. */
 export function differingStudents(
   grades: readonly StudentGrade[],
-  policy: CoursePolicy,
   comparison: {
     grades: readonly StudentGrade[];
-    copies: ReadonlyMap<string, CopyShows> | null;
+    letters: ReadonlyMap<string, string> | null;
   },
 ): Set<string> {
-  const { copies } = comparison;
-  if (!copies) return differentLetters(grades, comparison.grades);
-  const differ = new Set<string>();
-  for (const grade of grades) {
-    const copy = copies.get(grade.student);
-    if (copy && copyDiffers(copy, grade, policy)) differ.add(grade.student);
-  }
-  return differ;
+  const { letters } = comparison;
+  if (!letters) return differentLetters(grades, comparison.grades);
+  return new Set(
+    grades
+      .filter((grade) =>
+        letterDiffers(letters.get(grade.student) ?? null, grade),
+      )
+      .map((grade) => grade.student),
+  );
 }
 
 /* ---------- What counts ---------- */
@@ -820,8 +761,8 @@ export function bySkill(inputs: CourseGradeInputs): BySkill {
   return { assignments, skills };
 }
 
-/** The letters an override can set: the policy's grade set, best first. */
-export const overrideLetters = (policy: CoursePolicy) => gradeOrder(policy);
+/** The grades an override can set: A+, the policy's grade set best first, and no grade. */
+export const overrideLetters = (policy: CoursePolicy) => overrideValues(policy);
 
 export const RATING_SHORT: Record<RatingName, string> = {
   DEFICIENT: "D",

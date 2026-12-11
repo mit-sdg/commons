@@ -32,7 +32,7 @@ function failOnPageErrors(page: Page) {
   return () => expect(errors).toEqual([]);
 }
 
-test("staff save a policy and mark it final, with nothing to release", async ({ page }) => {
+test("staff save a policy and mark it final", async ({ page }) => {
   test.setTimeout(120_000);
   const noErrors = failOnPageErrors(page);
   await authenticate(page);
@@ -57,7 +57,54 @@ test("staff save a policy and mark it final, with nothing to release", async ({ 
   await expect(page.getByText("Unsaved edits")).toBeVisible();
   await page.getByRole("button", { name: /^Saved/ }).click();
   await expect(page.getByRole("heading", { name: /changes? letter$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Release/ })).toHaveCount(0);
+  noErrors();
+});
+
+test("staff release final grades, a student reads one letter, and hiding takes it away", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const noErrors = failOnPageErrors(page);
+  await authenticate(page);
+  // The policy the test above marked final carries unsaved edits there, never here.
+  await page.goto("/staff/gradebook");
+  await page.getByRole("link", { name: "Final grades" }).click();
+  await expect(page.getByRole("heading", { name: /Final grades/ })).toBeVisible();
+  await expect(page.getByText("Not released")).toBeVisible();
+
+  // A name opens what that student will see, drawn with the student's own card.
+  const learner = seeded.learners.find((entry) => entry.state === "released")!;
+  const row = page.getByRole("row").filter({ hasText: learner.email });
+  await row.getByRole("button", { name: learner.name }).click();
+  const letter = (await row.getByRole("cell").last().innerText()).trim();
+  expect(letter).toMatch(/^(A\+|[ABCDF])$/);
+  const view = page.getByRole("complementary");
+  await expect(view).toContainText(`What ${learner.name} sees`);
+  await expect(view.getByRole("region", { name: "Final grade" })).toContainText(letter);
+
+  const student = await browser.newPage();
+  await authenticate(student, learner.username);
+  const card = student.getByRole("region", { name: "Final grade" });
+  await student.goto("/grades");
+  await expect(student.getByRole("heading", { name: "Grades" })).toBeVisible();
+  await expect(card).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Release to \d+ students?$/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Release" }).click();
+  await expect(page.getByText(/^Released .+ by /)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Release/ })).toHaveCount(0);
+
+  await student.reload();
+  await expect(card).toContainText(letter);
+
+  await page.getByRole("button", { name: "Hide from students" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByText("Not released")).toBeVisible();
+  await student.reload();
+  await expect(student.getByRole("heading", { name: "Grades" })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await student.close();
   noErrors();
 });
 

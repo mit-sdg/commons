@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/confirm-action";
+import { Link } from "@/components/link";
 import {
-  copiesShown,
   differentLetters,
+  lettersShown,
 } from "@/components/lms/course-grades/class-helpers";
 import { ClassPane } from "@/components/lms/course-grades/class-pane";
 import { FINAL_HINT } from "@/components/lms/course-grades/policy-header";
@@ -156,7 +157,8 @@ function CourseGrades({
 
   // The policy compared with: this one as saved while it has unsaved edits,
   // what students see, or another saved policy.
-  const latestRelease = page.releases.find((entry) => entry.open) ?? null;
+  const latestRelease =
+    page.releases.find((entry) => entry.open && entry.release) ?? null;
   const others = page.policies.filter((entry) => entry.policy !== open.policy);
   const savedChoice = open.policy !== null && dirty && saved !== null;
   const compareWith: CompareWith =
@@ -199,13 +201,13 @@ function CourseGrades({
       : compareWith === "saved"
         ? `${open.name}, saved`
         : "What students see";
-    // What students see is each student's released copy, not a recalculation.
+    // What students see is each student's released letter, not a recalculation.
     const released = compareWith === "released" && latestRelease;
     return {
       name,
       policy: comparePolicy,
       grades: released ? [] : courseGrades(comparePolicy, inputs, now, now),
-      copies: released ? copiesShown(page, released) : null,
+      letters: released ? lettersShown(released) : null,
       differsIn: differsIn(policy, comparePolicy),
     };
   }, [
@@ -371,6 +373,11 @@ function CourseGrades({
               Changes only how this screen shows grades. Download uses the final
               policy&apos;s letters.
             </InlineHelp>
+            {finalPolicy !== null && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/staff/gradebook/final">Final grades</Link>
+              </Button>
+            )}
             {!readOnly && (
               <>
                 <Button

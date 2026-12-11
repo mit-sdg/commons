@@ -61,8 +61,13 @@ import {
   lectureSubjectList,
   overrideReplaced,
   policyIsWellFormed,
-  releaseSummary,
+  finalGrades,
+  ownFinalGrade,
+  overrideValueAllowed,
+  releaseKey,
+  releasedGrades,
   releasedPolicy,
+  sameLetters,
   studentUsers,
 } from "./computations/course-grades.ts";
 import {
@@ -591,8 +596,13 @@ export const learningConcepts = conceptSet(registrations, {
   lectureSubjectList,
   overrideReplaced,
   policyIsWellFormed,
-  releaseSummary,
+  finalGrades,
+  ownFinalGrade,
+  overrideValueAllowed,
+  releaseKey,
+  releasedGrades,
   releasedPolicy,
+  sameLetters,
   studentUsers,
 });
 

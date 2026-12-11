@@ -2,18 +2,21 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   type CourseGradeInputs,
   type CoursePolicy,
-  copyInputs,
-  courseGradeCard,
   courseGradeInputs,
   courseGrades,
   courseGradesCsv,
-  holdReasons,
-  ownCourseGrade,
+  type FinalGrades,
+  finalGrades,
+  gradeRank,
+  overrideValueAllowed,
+  overrideValues,
+  ownFinalGrade,
   policyIsWellFormed,
-  releaseValue,
+  releaseKey,
+  releasedGrades,
   round2,
+  sameLetters,
   studentGrade,
-  updateValue,
 } from "../../src/computations/course-grades.ts";
 
 const day = (n: number) => new Date(Date.UTC(2026, 8, n, 4)).toISOString();
@@ -298,7 +301,6 @@ describe("the attempt that counts", () => {
       newAttempt: "ungraded",
     });
     expect(grade(policy(), inputs()).work.e2!.newAttempt).toBeNull();
-    expect(holdReasons(policy(), grade(policy(), i))).toEqual([]);
   });
 
   test("a draft on the newer attempt counts nothing until it is released", () => {
@@ -478,22 +480,27 @@ describe("groups and grades", () => {
     expect(grade(p, i)).toMatchObject({ policyGrade: "B", grade: "A" });
   });
 
-  test("a student below C, or with drafts or ungraded work, is held", () => {
+  test("an override to A+ ranks as an A, and an override to no grade leaves the student without one", () => {
     const i = inputs();
-    i.assessments[0]!.judgments = [{ criterion: "e1-c0", rating: "DEFICIENT", score: null }];
-    i.assessments[1]!.status = "DRAFT";
-    const [g] = courseGrades(policy(), i, DUE_BY, AT);
-    expect(holdReasons(policy(), g!)).toEqual(["below C", "draft"]);
+    const set = (value: string) =>
+      (i.overrides = [
+        { subject: "ana", value, reason: "r", replaced: "B", author: "t", setAt: day(30) },
+      ]);
+    set("A+");
+    expect(grade(policy(), i).grade).toBe("A+");
+    expect(gradeRank(policy(), "A+")).toBe(gradeRank(policy(), "A"));
+    set("No grade");
+    expect(grade(policy(), i)).toMatchObject({ grade: null, override: { value: "No grade" } });
+    expect(grade(policy(), i).policyGrade).not.toBeNull();
   });
 
-  test("a draft on work no row of the policy reads holds no one", () => {
-    const i = inputs();
-    i.assessments[1]!.status = "DRAFT";
-    const only = policy();
-    only.groups[0]!.rows = [only.groups[0]!.rows[0]!];
-    const [g] = courseGrades(only, i, DUE_BY, AT);
-    expect(g!.work.e2!.status).toBe("draft");
-    expect(holdReasons(only, g!)).toEqual([]);
+  test("an override may set A+, one of the policy's letters, or no grade", () => {
+    expect(overrideValues(policy())).toEqual(["A+", "A", "B", "C", "D", "F", "No grade"]);
+    const allowed = (value: unknown, specification = policy()) =>
+      overrideValueAllowed({ specification, value: value as string });
+    for (const value of ["A+", "A", "F", "No grade", " B "]) expect(allowed(value)).toBe(true);
+    for (const value of ["B+", "C−", "a", "", "none", 4, null]) expect(allowed(value)).toBe(false);
+    expect(allowed("C−", policy({ gradeSet: "plusMinus" }))).toBe(true);
   });
 
   test("an exact half-cent rounds up, so a student shown 2.20 is graded C", () => {
@@ -504,119 +511,92 @@ describe("groups and grades", () => {
   });
 });
 
-describe("what a student sees", () => {
-  const settings = {
-    dueBy: DUE_BY.toISOString(),
-    breakdown: true,
-    letter: false,
-    includeOverrides: false,
-  };
-  const final = { policy: "p", name: "Course guide", version: 4, specification: policy() };
+describe("final grades", () => {
+  const released = (specification = policy()) => ({
+    policy: "p",
+    name: "Course guide",
+    version: 3,
+    specification,
+  });
+  const kept = (letters: Record<string, string>): FinalGrades => ({ policy: released(), letters });
 
-  test("the card carries the breakdown, a note on every zeroed or left-out row, and no letter unless asked", () => {
+  test("each student with a course grade gets one letter, overrides included, and the rest are left out", () => {
     const i = inputs();
-    i.attempts.pop();
-    const card = courseGradeCard(policy(), i, grade(policy(), i), settings, false);
-    expect(card).toMatchObject({ status: "released", average: 1.75, letter: null, lectures: null });
-    expect(card.groups![0]!.rows).toEqual([
-      { title: "Exercise 1", value: 3.5, points: null, note: null },
-      { title: "Exercise 2", value: 0, points: null, note: "missing: 0" },
-    ]);
+    i.students.push({ user: "ben", name: "Ben", email: "ben@example.edu", section: null });
+    i.students.push({ user: "cy", name: "Cy", email: "cy@example.edu", section: null });
+    i.overrides.push(
+      { subject: "ana", value: "A+", reason: "r", replaced: "B", author: "t", setAt: day(30) },
+      {
+        subject: "cy",
+        value: "No grade",
+        reason: "Dropped",
+        replaced: "",
+        author: "t",
+        setAt: day(30),
+      },
+    );
+    const value = finalGrades({ policy: released(), inputs: i, at: AT });
+    // Ben was assigned nothing, so nothing counts for him.
+    expect(value.letters).toEqual({ ana: "A+" });
+    expect(value.policy).toMatchObject({ name: "Course guide", version: 3 });
+  });
+
+  test("a release matches only the exact letters, student for student", () => {
+    const value = kept({ ana: "A", ben: "B" });
+    const same = (letters: unknown) => sameLetters({ value, letters: letters as never });
+    expect(same({ ben: "B", ana: "A" })).toBe(true);
+    for (const letters of [
+      { ana: "A" },
+      { ana: "A", ben: "C" },
+      { ana: "A", ben: "B", cy: "F" },
+      { ana: "A", ben: "B", toString: "A" },
+      { ana: "A", ben: 4 },
+      {},
+      ["A", "B"],
+      "AB",
+      null,
+      undefined,
+    ])
+      expect(same(letters)).toBe(false);
+    expect(sameLetters({ value: kept({}), letters: {} })).toBe(true);
+  });
+
+  test("a release's grades are kept under the moment it opens", () => {
+    const at = new Date("2026-12-12T21:10:00.123Z");
+    expect(releaseKey({ at })).toBe("final-grades:2026-12-12T21:10:00.123Z");
+    expect(releaseKey({ at: at.toISOString() })).toBe(releaseKey({ at }));
+    expect(releaseKey({ at: null })).toBe("");
+    expect(releaseKey({ at: "soon" })).toBe("");
+  });
+
+  test("a student reads their own letter in the kept grades and nothing otherwise", () => {
+    const value = kept({ ana: "A+", ben: "B" });
+    const mine = (student: string, read: unknown = value) =>
+      ownFinalGrade({ student, value: read as FinalGrades | null });
+    expect(mine("ana")).toBe("A+");
+    expect(mine("cy")).toBeNull();
+    expect(mine("ana", null)).toBeNull();
+    // A name every object carries is nobody's letter.
+    for (const name of ["constructor", "toString", "__proto__"]) expect(mine(name)).toBeNull();
+  });
+
+  test("kept grades that don't read as a policy and letters count as none", () => {
+    expect(releasedGrades({ value: kept({ ana: "A" }) })).toEqual(kept({ ana: "A" }));
+    for (const value of [
+      null,
+      "A",
+      { letters: { ana: "A" } },
+      { policy: released(), letters: { ana: 4 } },
+      { policy: released(), letters: ["A"] },
+      { kind: "release", students: {} },
+    ])
+      expect(releasedGrades({ value: value as never })).toBeNull();
     expect(
-      courseGradeCard(policy(), i, grade(policy(), i), { ...settings, breakdown: false }, false)
-        .groups,
+      ownFinalGrade({
+        student: "0",
+        value: { policy: released(), letters: ["A"] } as never,
+      }),
     ).toBeNull();
-  });
-
-  test("overrides reach the card only with the letter and Include overrides on", () => {
-    const i = inputs();
-    i.overrides.push({
-      subject: "ana",
-      value: "A",
-      reason: "r",
-      replaced: "B",
-      author: "t",
-      setAt: day(30),
-    });
-    const g = grade(policy(), i);
-    const card = (letter: boolean, includeOverrides: boolean) =>
-      courseGradeCard(policy(), i, g, { ...settings, letter, includeOverrides }, false).letter;
-    expect(card(false, true)).toBeNull();
-    expect(card(true, false)).toBe("C");
-    expect(card(true, true)).toBe("A");
-  });
-
-  test("a release holds students below C unless released by name, and a student reads only their own card", () => {
-    const i = inputs();
-    i.students.push({ user: "ben", section: null, email: "ben@example.edu", name: "Ben" });
-    i.releases.push({ assignment: "e1", assignee: "ben", dueOverride: null });
-    const held = releaseValue({
-      policy: final,
-      inputs: i,
-      settings,
-      release: [],
-      by: "dj",
-      at: AT,
-    });
-    expect(held.students.ben!.held).toEqual(["below C"]);
-    expect(held.students.ana!.held).toBeNull();
-    expect(held.students.ben!.card.status).toBe("held");
-    const released = releaseValue({
-      policy: final,
-      inputs: i,
-      settings,
-      release: ["ben"],
-      by: "dj",
-      at: AT,
-    });
-    expect(Object.values(released.students).every((copy) => copy.held === null)).toBe(true);
-    const own = (student: string, open = true) =>
-      ownCourseGrade({
-        student,
-        release: held,
-        releaseOpen: open,
-        releaseOpenedAt: AT,
-        update: null,
-        updateOpen: null,
-        updateOpenedAt: null,
-      });
-    expect(own("ana").card).toEqual(held.students.ana!.card);
-    expect(own("ben").card!.status).toBe("held");
-    expect(own("someone-else")).toEqual({ state: "none", card: null });
-    expect(own("ana", false)).toEqual({ state: "withdrawn", card: null });
-  });
-
-  test("an update replaces one student's card while it is newer than the class release", () => {
-    const i = inputs();
-    const release = releaseValue({
-      policy: final,
-      inputs: i,
-      settings,
-      release: [],
-      by: "dj",
-      at: AT,
-    });
-    i.assessments[1]!.judgments[0]!.rating = "EXPERT";
-    const update = updateValue({
-      release,
-      inputs: i,
-      student: "ana",
-      reason: "regrade",
-      by: "dj",
-      at: AT,
-    });
-    const read = (updateOpenedAt: string) =>
-      ownCourseGrade({
-        student: "ana",
-        release,
-        releaseOpen: true,
-        releaseOpenedAt: day(30),
-        update,
-        updateOpen: true,
-        updateOpenedAt,
-      }).card!.average;
-    expect(read(day(30))).toBe(3.75);
-    expect(read(day(29))).toBe(release.students.ana!.card.average);
   });
 });
 
@@ -806,38 +786,5 @@ describe("work submitted by each section", () => {
     ]);
     expect(onE2(built, "bea").status).toBe("rated");
     expect(onE2(built, "cal").status).toBe("late");
-  });
-
-  test("a release keeps the rows that stand for each student and gives back their card", () => {
-    const i = sectionInputs();
-    const settings = {
-      dueBy: DUE_BY.toISOString(),
-      breakdown: true,
-      letter: true,
-      includeOverrides: false,
-    };
-    const value = releaseValue({
-      policy: { policy: "p", name: "Course guide", version: 1, specification: policy() },
-      inputs: i,
-      settings,
-      release: [],
-      by: "dj",
-      at: AT,
-    });
-    const record = value.students.bea!.record;
-    expect(record.attempts.map((row) => row.submission)).toEqual(["st1"]);
-    expect(record.assessments.map((row) => row.learner)).toEqual(["t1"]);
-    for (const copy of Object.values(value.students)) {
-      const again = courseGrades(policy(), copyInputs(value.course, copy.record), DUE_BY, AT)[0]!;
-      expect(
-        courseGradeCard(
-          policy(),
-          copyInputs(value.course, copy.record),
-          again,
-          settings,
-          copy.held !== null,
-        ),
-      ).toEqual(copy.card);
-    }
   });
 });

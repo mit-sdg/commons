@@ -130,10 +130,15 @@ export const thePolicies = former(
       .form({ policy, name, version, author, authorName, savedAt, final }),
 );
 
-/** Every release to the class, newest first, without the inputs it was computed from. */
-export const theReleaseHistory = former(
-  "the course-grade release history",
-  (_inputs, { edition, open, openedAt, closedAt, author, authorName, value, summary }) =>
+/** The open release of final grades, whether or not its grades were kept. */
+const theOpenRelease = view("the open final-grade release", (_inputs, { release }, _bindings) =>
+  where(CourseGradePublishing._openEditions({}).is({ edition: release, material: COURSE_GRADES })),
+).optional();
+
+/** Every release of final grades, newest first, with the grades it keeps. */
+export const theFinalGradeReleases = former(
+  "the final-grade releases",
+  (_inputs, { edition, open, openedAt, closedAt, author, authorName, subject, value, release }) =>
     each(
       CourseGradePublishing._editionsFor({ material: COURSE_GRADES }).is({
         edition,
@@ -145,26 +150,11 @@ export const theReleaseHistory = former(
       .where(
         CourseGradePublishing._edition({ edition }).is({ author }),
         whether(Profiling._getProfileFields({ user: author }).is({ displayName: authorName })),
-        whether(CourseGradeSnapshotting._snapshot({ subject: edition }).is({ value })),
-        compute(c.releaseSummary, { value }, summary),
+        compute(c.releaseKey, { at: openedAt }, subject),
+        whether(CourseGradeSnapshotting._snapshot({ subject }).is({ value })),
+        compute(c.releasedGrades, { value }, release),
       )
-      .form({ edition, open, openedAt, closedAt, authorName, release: summary }),
-);
-
-/** The standing updates of single students, newest first, without their inputs. */
-export const theStudentUpdates = former(
-  "the course-grade student updates",
-  (_inputs, { edition, material, openedAt, value, summary }) =>
-    each(
-      CourseGradePublishing._openEditions({})
-        .is({ edition, material, openedAt })
-        .is.not({ material: COURSE_GRADES }),
-    )
-      .where(
-        CourseGradeSnapshotting._snapshot({ subject: edition }).is({ value }),
-        compute(c.releaseSummary, { value }, summary),
-      )
-      .form({ edition, student: material, openedAt, update: summary }),
+      .form({ edition, open, openedAt, closedAt, authorName, release }),
 );
 
 /** The page's read: the inputs, the policies, the releases, and the sections. */
@@ -174,8 +164,7 @@ export const theCourseGradesPage = former(
     where(theCourseGradeInputs({}).is({ inputs })).form({
       inputs,
       policies: thePolicies({}),
-      releases: theReleaseHistory({}),
-      updates: theStudentUpdates({}),
+      releases: theFinalGradeReleases({}),
       sections: each(Rostering._getSections({}).is({ section, name })).form({ section, name }),
     }),
 ).optional();
@@ -362,8 +351,9 @@ export const MarkFinal = endpoint(
 );
 
 /**
- * An override records the grade it replaced, computed here from the named
- * policy's saved version over the current inputs; the browser never supplies it.
+ * An override sets A+, one of the named policy's letters, or no grade. It
+ * records the grade it replaced, computed here from the policy's saved version
+ * over the current inputs; the browser never supplies it.
  */
 export const SetOverride = endpoint(
   "/course-grades/override",
@@ -377,6 +367,7 @@ export const SetOverride = endpoint(
     specification,
     inputs,
     replaced,
+    allowed,
     at,
     override,
   }) =>
@@ -387,6 +378,8 @@ export const SetOverride = endpoint(
         mayChangeCourseGrades({ user }),
         isActiveStudent({ user: student }),
         Policymaking._policy({ policy }).is({ specification }),
+        compute(c.overrideValueAllowed, { specification, value }, allowed),
+        is.among(allowed, [true]),
         theCourseGradeInputs({}).is({ inputs }),
         compute(c.overrideReplaced, { specification, inputs, student, at }, replaced),
       )
@@ -397,6 +390,16 @@ export const SetOverride = endpoint(
         )
         .then(respond({ student, value, reason, replaced }))
         .named("success"),
+      where(
+        activeUser({ session }).is({ user }),
+        mayChangeCourseGrades({ user }),
+        isActiveStudent({ user: student }),
+        Policymaking._policy({ policy }).is({ specification }),
+        compute(c.overrideValueAllowed, { specification, value }, allowed),
+        is.among(allowed, [false]),
+      )
+        .then(respond({ error: "INVALID_OVERRIDE" }))
+        .named("invalid"),
       where(
         activeUser({ session }).is({ user }),
         mayChangeCourseGrades({ user }),
@@ -432,6 +435,165 @@ export const ClearOverride = endpoint(
         .named("forbidden"),
     ),
   { input: { required: ["session", "student"] } },
+);
+
+const RELEASE_INPUT = { input: { required: ["session", "letters"] } };
+
+/**
+ * The final grades as they stand now under the final policy as saved, for a
+ * person who may release them and was shown exactly these letters.
+ */
+const theGradesToRelease = view(
+  "the final grades (session) may release, shown as (letters), at (at)",
+  ({ session, letters, at }, { value }, { user, final, inputs, same }) =>
+    where(
+      activeUser({ session }).is({ user }),
+      mayChangeCourseGrades({ user }),
+      theFinalPolicy({}).is({ final }),
+      theCourseGradeInputs({}).is({ inputs }),
+      compute(c.finalGrades, { policy: final, inputs, at }, value),
+      compute(c.sameLetters, { value, letters }, same),
+      is.among(same, [true]),
+    ),
+).optional();
+
+/**
+ * Releases each student's final grade as one letter. The grades are kept
+ * first and opened to students second, so a release that stops between the
+ * two shows students nothing and can be made again.
+ */
+export const Release = endpoint(
+  "/course-grades/release",
+  ({ session, letters, user, at, value, subject, edition }) =>
+    receive({ session, letters })
+      .then(
+        where(
+          now(at),
+          theGradesToRelease({ session, letters, at }).is({ value }),
+          no(theOpenRelease({})),
+          compute(c.releaseKey, { at }, subject),
+        ).then(CourseGradeSnapshotting.capture({ subject, value }).responds()),
+      )
+      .then(
+        where(activeUser({ session }).is({ user }))
+          .then(
+            CourseGradePublishing.publish({ author: user, material: COURSE_GRADES, at }).responds({
+              edition,
+            }),
+          )
+          .then(respond({ release: edition }))
+          .named("released"),
+      ),
+  RELEASE_INPUT,
+);
+
+/** Releasing again closes the open release, so students read the newest grades. */
+export const ReleaseAgain = endpoint(
+  "/course-grades/release",
+  ({ session, letters, user, at, value, subject, open, edition }) =>
+    receive({ session, letters })
+      .then(
+        where(
+          now(at),
+          theGradesToRelease({ session, letters, at }).is({ value }),
+          theOpenRelease({}),
+          compute(c.releaseKey, { at }, subject),
+        ).then(CourseGradeSnapshotting.capture({ subject, value }).responds()),
+      )
+      .then(
+        where(theOpenRelease({}).is({ release: open })).then(
+          CourseGradePublishing.close({ edition: open, at }).responds(),
+        ),
+      )
+      .then(
+        where(activeUser({ session }).is({ user }))
+          .then(
+            CourseGradePublishing.publish({ author: user, material: COURSE_GRADES, at }).responds({
+              edition,
+            }),
+          )
+          .then(respond({ release: edition }))
+          .named("released"),
+      ),
+);
+
+export const ReleaseRefused = endpoint(
+  "/course-grades/release",
+  ({ session, letters, user, at, final, inputs, value, same }) =>
+    receive({ session, letters }).then(
+      where(
+        now(at),
+        activeUser({ session }).is({ user }),
+        mayChangeCourseGrades({ user }),
+        theFinalPolicy({}).is({ final }),
+        theCourseGradeInputs({}).is({ inputs }),
+        compute(c.finalGrades, { policy: final, inputs, at }, value),
+        compute(c.sameLetters, { value, letters }, same),
+        is.among(same, [false]),
+      )
+        .then(respond({ error: "GRADES_CHANGED" }))
+        .named("changed"),
+      where(
+        activeUser({ session }).is({ user }),
+        mayChangeCourseGrades({ user }),
+        no(theFinalPolicy({})),
+      )
+        .then(respond({ error: "NO_FINAL_POLICY" }))
+        .named("no-final"),
+      where(activeUser({ session }).is({ user }), mayNotChangeCourseGrades({ user }))
+        .then(respond({ error: "FORBIDDEN" }))
+        .named("forbidden"),
+    ),
+);
+
+/** Hides the final grades from students; the release stays in the record. */
+export const Hide = endpoint("/course-grades/hide", ({ session, user, open, at }) =>
+  receive({ session }).then(
+    where(
+      now(at),
+      activeUser({ session }).is({ user }),
+      mayChangeCourseGrades({ user }),
+      theOpenRelease({}).is({ release: open }),
+    )
+      .then(CourseGradePublishing.close({ edition: open, at }).responds())
+      .then(respond({ hidden: open }))
+      .named("success"),
+    where(
+      activeUser({ session }).is({ user }),
+      mayChangeCourseGrades({ user }),
+      no(theOpenRelease({})),
+    )
+      .then(respond({ error: "NOT_RELEASED" }))
+      .named("not-released"),
+    where(activeUser({ session }).is({ user }), mayNotChangeCourseGrades({ user }))
+      .then(respond({ error: "FORBIDDEN" }))
+      .named("forbidden"),
+  ),
+);
+
+/**
+ * A student's own final grade: their letter in the open release, and nothing
+ * else of it. A student the release leaves out reads the same as before any
+ * release.
+ */
+export const Mine = endpoint(
+  "/course-grades/mine",
+  ({ session, user, openedAt, subject, value, grade }) =>
+    receive({ session }).then(
+      where(
+        activeUser({ session }).is({ user }),
+        isActiveStudent({ user }),
+        whether(CourseGradePublishing._openEditions({}).is({ material: COURSE_GRADES, openedAt })),
+        compute(c.releaseKey, { at: openedAt }, subject),
+        whether(CourseGradeSnapshotting._snapshot({ subject }).is({ value })),
+        compute(c.ownFinalGrade, { student: user, value }, grade),
+      )
+        .then(respond({ grade }))
+        .named("success"),
+      where(activeUser({ session }).is({ user }), isNotActiveStudent({ user }))
+        .then(respond({ error: "FORBIDDEN" }))
+        .named("forbidden"),
+    ),
 );
 
 /** The final grades as CSV, under the final policy as saved, as of now. */

@@ -2,7 +2,7 @@ import { createCommonsFixture } from "../support/fixtures.ts";
 import { stopTestDb, testDb } from "../../src/concepts/testing.ts";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import { createEdge } from "../../src/edge.ts";
-import type { CoursePolicy } from "../../src/computations/course-grades.ts";
+import { type CoursePolicy, releaseKey } from "../../src/computations/course-grades.ts";
 import { gradePoliciesForCourseManagers } from "../../src/migrations/20261102T000100-grade-policies-for-course-managers.ts";
 
 type Edge = ReturnType<typeof createEdge>;
@@ -224,7 +224,7 @@ describe("course grades", () => {
     await call("manager", "/course-grades/remove", { policy: created.policy });
   });
 
-  test("a student reaches no policy or version, and no route releases course grades", async () => {
+  test("a student reaches no policy or version, and no route updates one student's release", async () => {
     const { policy: guideId } = await call("manager", "/course-grades/create", {
       name: "Course guide",
       specification: policy(),
@@ -237,14 +237,9 @@ describe("course grades", () => {
       error: "FORBIDDEN",
     });
     expect(await call("ana", "/course-grades/read")).toEqual({ error: "FORBIDDEN" });
-    const settings = { dueBy: past(0), breakdown: true, letter: true, includeOverrides: true };
-    for (const [path, body] of [
-      ["/course-grades/release", { ...settings, release: [] }],
-      ["/course-grades/update-student", { student: users.ana, reason: "r" }],
-      ["/course-grades/hide", {}],
-    ] as const)
-      expect(await call("manager", path, body)).toEqual(UNKNOWN);
-    expect(await call("ana", "/course-grades/mine")).toEqual(UNKNOWN);
+    expect(
+      await call("manager", "/course-grades/update-student", { student: users.ana, reason: "r" }),
+    ).toEqual(UNKNOWN);
   });
 
   test("an override records the grade it replaced, worked out on the server", async () => {
@@ -278,6 +273,157 @@ describe("course grades", () => {
     expect((await call("manager", "/grades/export")).csv).toContain(
       "ben,ben@example.edu,,1,1,F,F,,0,0",
     );
+  });
+
+  describe("final grades", () => {
+    type Release = {
+      open: boolean;
+      authorName: string | null;
+      release: { policy: { name: string }; letters: Record<string, string> } | null;
+    };
+    const releases = async () =>
+      ((await call("manager", "/course-grades/read")) as { page: { releases: Release[] } }).page
+        .releases;
+    const finalPolicy = async () =>
+      (
+        (await call("manager", "/course-grades/read")) as {
+          page: { policies: { policy: string; final: boolean }[] };
+        }
+      ).page.policies.find((entry) => entry.final)!.policy;
+    const override = async (student: string, value: string, reason = "r") =>
+      call("manager", "/course-grades/override", {
+        student: users[student],
+        value,
+        reason,
+        policy: await finalPolicy(),
+      });
+    const release = (who: string, letters: Record<string, string>) =>
+      call(who, "/course-grades/release", { letters });
+
+    test("an override sets A+, one of the policy's letters, or no grade, and nothing else", async () => {
+      for (const value of ["B+", "Z", "a+", "no grade"])
+        expect(await override("ana", value)).toEqual({ error: "INVALID_REQUEST" });
+      expect(await override("ana", "A+", "Exceptional project")).toMatchObject({
+        value: "A+",
+        replaced: "A",
+      });
+      expect(await override("ben", "No grade", "Dropped")).toMatchObject({
+        value: "No grade",
+        replaced: "F",
+      });
+      const csv = (await call("manager", "/grades/export")).csv as string;
+      expect(csv).toContain("ana,ana@example.edu,,4,4,A+,A,Exceptional project,");
+      expect(csv).toContain("ben,ben@example.edu,,1,1,,F,Dropped,");
+    });
+
+    test("only someone who may change course grades releases or hides, and only a student reads a letter", async () => {
+      const letters = { [users.ana!]: "A+", [users.tara!]: "F" };
+      for (const who of ["grader", "tara", "ana"]) {
+        expect(await release(who, letters)).toEqual({ error: "FORBIDDEN" });
+        expect(await call(who, "/course-grades/hide")).toEqual({ error: "FORBIDDEN" });
+      }
+      for (const who of ["grader", "manager"])
+        expect(await call(who, "/course-grades/mine")).toEqual({ error: "FORBIDDEN" });
+      expect(await call("manager", "/course-grades/hide")).toEqual({ error: "CONFLICT" });
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: null });
+      expect(await releases()).toEqual([]);
+    });
+
+    test("a release is refused unless it carries exactly the letters worked out on the server", async () => {
+      for (const letters of [
+        { [users.ana!]: "A", [users.tara!]: "F" },
+        { [users.ana!]: "A+" },
+        { [users.ana!]: "A+", [users.tara!]: "F", [users.ben!]: "F" },
+        {},
+        "A+",
+        null,
+      ])
+        expect(await release("manager", letters as never)).toEqual({ error: "CONFLICT" });
+      expect(await releases()).toEqual([]);
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: null });
+    });
+
+    test("each student reads their own letter, a student left out reads nothing, and the letters stay as released", async () => {
+      const letters = { [users.ana!]: "A+", [users.tara!]: "F" };
+      expect(await release("manager", letters)).toHaveProperty("release");
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: "A+" });
+      expect(await call("tara", "/course-grades/mine")).toEqual({ grade: "F" });
+      expect(await call("ben", "/course-grades/mine")).toEqual({ grade: null });
+      expect(await releases()).toMatchObject([
+        {
+          open: true,
+          authorName: "manager",
+          release: { policy: { name: "Course guide" }, letters },
+        },
+      ]);
+
+      // Later changes reach no student until the next release.
+      await call("manager", "/course-grades/clear-override", { student: users.ana });
+      await call("manager", "/course-grades/clear-override", { student: users.ben });
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: "A+" });
+      expect(await call("ben", "/course-grades/mine")).toEqual({ grade: null });
+      expect(await release("manager", letters)).toEqual({ error: "CONFLICT" });
+
+      const next = { [users.ana!]: "A", [users.ben!]: "F", [users.tara!]: "F" };
+      expect(await release("manager", next)).toHaveProperty("release");
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: "A" });
+      expect(await call("ben", "/course-grades/mine")).toEqual({ grade: "F" });
+      expect(await releases()).toMatchObject([
+        { open: true, release: { letters: next } },
+        { open: false, release: { letters } },
+      ]);
+    });
+
+    test("hiding shows students nothing, and a student enrolled after a release reads nothing", async () => {
+      await person("cyrus", [], true);
+      expect(await call("cyrus", "/course-grades/mine")).toEqual({ grade: null });
+      expect(await call("manager", "/course-grades/hide")).toHaveProperty("hidden");
+      for (const who of ["ana", "ben", "tara"])
+        expect(await call(who, "/course-grades/mine")).toEqual({ grade: null });
+      expect(await call("manager", "/course-grades/hide")).toEqual({ error: "CONFLICT" });
+      expect((await releases()).map((entry) => entry.open)).toEqual([false, false]);
+    });
+
+    test("an open release with no grades kept shows students nothing and gives way to the next release", async () => {
+      await edge.application.concepts.CourseGradePublishing.publish({
+        author: users.manager!,
+        material: "course-grades",
+        at: new Date(),
+      });
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: null });
+      expect((await releases())[0]).toMatchObject({ open: true, release: null });
+
+      // Cyrus was assigned nothing, so he has no course grade and no letter.
+      const letters = { [users.ana!]: "A", [users.ben!]: "F", [users.tara!]: "F" };
+      expect(await release("manager", letters)).toHaveProperty("release");
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: "A" });
+      expect((await releases()).map((entry) => entry.open)).toEqual([true, false, false, false]);
+    });
+
+    test("students read the open release, even when a closed one opened later", async () => {
+      const { CourseGradePublishing, CourseGradeSnapshotting } = edge.application.concepts;
+      const later = new Date(Date.now() + 60_000);
+      const earlier = new Date(Date.now() + 30_000);
+      await call("manager", "/course-grades/hide");
+      const { edition } = await CourseGradePublishing.publish({
+        author: users.manager!,
+        material: "course-grades",
+        at: later,
+      });
+      await CourseGradePublishing.close({ edition, at: earlier });
+      await CourseGradeSnapshotting.capture({
+        subject: releaseKey({ at: earlier }),
+        value: { policy: {}, letters: { [users.ana!]: "B" } },
+      });
+      await CourseGradePublishing.publish({
+        author: users.manager!,
+        material: "course-grades",
+        at: earlier,
+      });
+      await edge.application.whenIdle();
+      expect(await call("ana", "/course-grades/mine")).toEqual({ grade: "B" });
+      expect(await call("ben", "/course-grades/mine")).toEqual({ grade: null });
+    });
   });
 });
 
