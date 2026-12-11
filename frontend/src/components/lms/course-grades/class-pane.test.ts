@@ -21,14 +21,12 @@ import {
   howLate,
   isFiltered,
   lateDayOffer,
-  lateWork,
   leftOut,
   matchesFilters,
   movedPolicyGrade,
   moveLine,
   NO_FILTERS,
   notCountedHint,
-  notGraded,
   rankGrades,
   reasonOf,
   shortNames,
@@ -36,6 +34,7 @@ import {
   showLetter,
   stackDots,
   stripRange,
+  toSettle,
   withDividers,
   withoutHidden,
 } from "./class-helpers";
@@ -222,47 +221,6 @@ describe("filters", () => {
 
 describe("late work", () => {
   const HOUR = 3_600_000;
-  const work = (
-    assignment: string,
-    status: string,
-    counted = true,
-    days: { standing: number | null; needed: number } | null = {
-      standing: null,
-      needed: 1,
-    },
-  ) => ({
-    assignment,
-    status,
-    counted,
-    lateness:
-      status === "late" || status === "lateRated"
-        ? { submittedAt: "2026-09-21T04:00:00.000Z", lateMs: 5 * HOUR, days }
-        : null,
-  });
-  const withWork = (...entries: ReturnType<typeof work>[]) =>
-    grade("ana", 2, {
-      work: Object.fromEntries(
-        entries.map((entry) => [entry.assignment, entry]),
-      ) as never,
-    });
-
-  test("Late lists students with late work a row counts as Missing", () => {
-    const late = { ...NO_FILTERS, filter: { chip: "late" as const } };
-    const matches = (student: StudentGrade) =>
-      matchesFilters(student, undefined, policy, late);
-    expect(matches(withWork(work("e1", "rated"), work("e2", "late")))).toBe(
-      true,
-    );
-    expect(matches(withWork(work("e1", "lateRated")))).toBe(false);
-    expect(matches(withWork(work("e1", "late", false)))).toBe(false);
-    expect(matches(withWork(work("e1", "missing")))).toBe(false);
-    expect(
-      lateWork(withWork(work("e1", "late"), work("e2", "late", false))).map(
-        (row) => row.assignment,
-      ),
-    ).toEqual(["e1"]);
-  });
-
   test("how late rounds up at the smallest unit shown", () => {
     expect(howLate(1)).toBe("1 minute late");
     expect(howLate(12 * 60_000)).toBe("12 minutes late");
@@ -314,7 +272,7 @@ describe("late work", () => {
   });
 });
 
-describe("not graded", () => {
+describe("left to settle", () => {
   const inputs: CourseGradeInputs = {
     ...EMPTY,
     assignments: [
@@ -346,46 +304,107 @@ describe("not graded", () => {
       { user: "ana", section: "s1", email: "", name: "Ana Ruiz" },
       { user: "leo", section: null, email: "", name: "Leo Marsh" },
     ],
+    attempts: [
+      {
+        assignment: "p2",
+        submitter: "leo",
+        submission: "leo-p2-1",
+        number: 1,
+        submittedAt: "2026-09-19T04:00:00.000Z",
+        status: "SUBMITTED",
+      },
+      {
+        assignment: "p2",
+        submitter: "leo",
+        submission: "leo-p2-2",
+        number: 2,
+        submittedAt: "2026-09-20T09:00:00.000Z",
+        status: "SUBMITTED",
+      },
+      {
+        assignment: "fp",
+        submitter: "s1",
+        submission: "s1-fp-1",
+        number: 1,
+        submittedAt: "2026-09-29T04:00:00.000Z",
+        status: "SUBMITTED",
+      },
+    ],
+  };
+  const lateness = {
+    submittedAt: "2026-09-20T09:00:00.000Z",
+    lateMs: 5 * 3_600_000,
+    days: { standing: null, needed: 1 },
   };
   const work = (statuses: Record<string, string>, counted = true) =>
     Object.fromEntries(
       Object.entries(statuses).map(([assignment, status]) => [
         assignment,
-        { assignment, status, counted },
+        {
+          assignment,
+          status,
+          counted,
+          lateness:
+            status === "late" || status === "lateRated" ? lateness : null,
+        },
       ]),
     ) as never;
   const grades = [
     grade("ben", 2, {
-      work: work({ p1: "ungraded", p2: "rated", fp: "ungraded" }),
+      work: work({ p1: "ungraded", p2: "lateRated", fp: "ungraded" }),
     }),
     grade("ana", 2, {
-      work: work({ p1: "draft", p2: "missing", fp: "ungraded" }),
+      work: work({ p1: "draft", p2: "ungraded", fp: "ungraded" }),
     }),
     grade("leo", 2, {
       work: work({ p1: "rated", p2: "late", fp: "ungraded" }),
     }),
+    grade("cy", 2, { work: work({ p1: "missing", p2: "missing" }) }),
   ];
-  const lines = notGraded(grades, inputs, (section) =>
+  const lines = toSettle(grades, inputs, (section) =>
     section === "s1" ? "Tidepool" : null,
   );
+  const said = (from: typeof lines) =>
+    from.map((line) => [
+      line.title,
+      line.names.map(
+        (name) =>
+          `${name.name}${name.lateness ? " late" : ""}${name.draft ? " draft" : ""}`,
+      ),
+    ]);
 
-  test("lists handed-in work without a released grade by assignment in due order, a team once", () => {
-    expect(
-      lines.map((line) => [
-        line.title,
-        line.names.map((name) => `${name.name}${name.draft ? " draft" : ""}`),
-      ]),
-    ).toEqual([
+  test("lists late work that counts as Missing, then handed-in work without a released grade, by assignment in due order", () => {
+    expect(said(lines)).toEqual([
       ["Prep 1", ["Ana Ruiz draft", "Ben Ortiz"]],
+      ["Prep 2", ["Leo Marsh late", "Ana Ruiz"]],
       ["Final project", ["Leo Marsh", "Tidepool"]],
     ]);
-    expect(lines[1]!.names.map((name) => name.student)).toEqual(["leo", null]);
+  });
+
+  test("a team is named once and acted on through a member, and each name carries its handed-in attempt", () => {
+    const team = lines[2]!.names[1]!;
+    expect(team).toMatchObject({
+      student: null,
+      through: "ben",
+      submission: "s1-fp-1",
+    });
+    expect(lines[1]!.names[0]).toMatchObject({
+      student: "leo",
+      through: "leo",
+      submission: "leo-p2-2",
+      lateness,
+    });
+    expect(lines[0]!.names[1]!.submission).toBeNull();
   });
 
   test("leaves out work no row of the policy reads", () => {
     expect(
-      notGraded(
-        [grade("ben", 2, { work: work({ p1: "ungraded" }, false) })],
+      toSettle(
+        [
+          grade("ben", 2, {
+            work: work({ p1: "ungraded", p2: "late" }, false),
+          }),
+        ],
         inputs,
         () => null,
       ),
@@ -394,19 +413,14 @@ describe("not graded", () => {
 
   test("a hidden student leaves every line, and a team can't be hidden", () => {
     const shown = withoutHidden(lines, new Set(["ana", "leo", "s1"]));
-    expect(
-      shown.lines.map((line) => [
-        line.title,
-        line.names.map((name) => name.name),
-      ]),
-    ).toEqual([
+    expect(said(shown.lines)).toEqual([
       ["Prep 1", ["Ben Ortiz"]],
       ["Final project", ["Tidepool"]],
     ]);
-    expect(shown.count).toBe(2);
-    expect(shown.hidden).toBe(2);
+    expect(shown).toMatchObject({ late: 0, notGraded: 2, hidden: 2 });
     expect(withoutHidden(lines, new Set())).toMatchObject({
-      count: 4,
+      late: 1,
+      notGraded: 5,
       hidden: 0,
     });
   });

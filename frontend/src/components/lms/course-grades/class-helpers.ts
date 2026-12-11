@@ -30,6 +30,10 @@ import {
   TEAM_KIND,
   type WorkStatus,
 } from "../../../../../src/computations/course-grades.ts";
+import {
+  handedInAttempt,
+  submitterFor,
+} from "../../../../../src/computations/coursework.ts";
 import { currentCopies, releaseOf } from "./release-helpers";
 
 export type { AssignmentInput, RatingName, WorkStatus };
@@ -98,20 +102,13 @@ export function withDividers(
 
 /* ---------- Filters ---------- */
 
-export type Chip =
-  | "changed"
-  | "everyone"
-  | "near"
-  | "belowC"
-  | "late"
-  | "adjusted";
+export type Chip = "changed" | "everyone" | "near" | "belowC" | "adjusted";
 
 /** The chips always shown; Changed joins them while comparing. */
 export const CHIPS: [Chip, string][] = [
   ["everyone", "Everyone"],
   ["near", "Near a line"],
   ["belowC", "Below C"],
-  ["late", "Late"],
   ["adjusted", "Overrides and attendance"],
 ];
 
@@ -130,20 +127,6 @@ export const NO_FILTERS: Filters = {
   search: "",
   section: "",
 };
-
-export interface LateRow {
-  assignment: string;
-  lateness: Lateness;
-}
-
-/** The work a row of the policy reads that counts as Missing because it was handed in late. */
-export function lateWork(grade: StudentGrade): LateRow[] {
-  return Object.values(grade.work).flatMap((work) =>
-    work.status === "late" && work.counted && work.lateness
-      ? [{ assignment: work.assignment, lateness: work.lateness }]
-      : [],
-  );
-}
 
 /** "12 minutes late", "5 hours late", "1 day 2 hours late", rounded up at the smallest unit shown. */
 export function howLate(lateMs: number): string {
@@ -180,44 +163,50 @@ export function lateDayOffer(
     : { needs: `Needs ${words}` };
 }
 
-/* ---------- Not graded ---------- */
+/* ---------- Left to settle ---------- */
 
-export interface UngradedName {
+export interface SettleName {
   key: string;
   name: string;
   /** The student, or null for a team. */
   student: string | null;
+  /** The student a request names: the student, or a member of the team. */
+  through: string;
+  /** How late, on late work that counts as Missing; null on work with no released grade. */
+  lateness: Lateness | null;
   /** A grade someone started and never released. */
   draft: boolean;
+  /** The handed-in attempt. */
+  submission: string | null;
 }
 
-export interface UngradedLine {
+export interface SettleLine {
   assignment: string;
   title: string;
-  names: UngradedName[];
+  names: SettleName[];
 }
 
 /**
- * Handed-in work a row of the policy reads that has no released grade, by
- * assignment in due order. Each student is named once, and on an assignment
- * a team submits the team is named once.
+ * Work a row of the policy reads that is left to settle, by assignment in due
+ * order: late work that counts as Missing, then handed-in work with no
+ * released grade. Each student is named once, and on an assignment a team
+ * submits the team is named once.
  */
-export function notGraded(
+export function toSettle(
   grades: readonly StudentGrade[],
   inputs: CourseGradeInputs,
   sectionName: (section: string) => string | null,
-): UngradedLine[] {
+): SettleLine[] {
   const students = new Map(
     inputs.students.map((student) => [student.user, student]),
   );
   return countedAssignments(inputs).flatMap((assignment) => {
-    const names = new Map<string, UngradedName>();
+    const names = new Map<string, SettleName>();
     for (const grade of grades) {
       const work = grade.work[assignment.assignment];
-      if (
-        !work?.counted ||
-        (work.status !== "ungraded" && work.status !== "draft")
-      )
+      if (!work?.counted) continue;
+      const late = work.status === "late" ? work.lateness : null;
+      if (!late && work.status !== "ungraded" && work.status !== "draft")
         continue;
       const student = students.get(grade.student);
       const section =
@@ -225,13 +214,29 @@ export function notGraded(
           ? (student?.section ?? null)
           : null;
       const key = section ?? grade.student;
+      if (names.has(key)) continue;
+      const submitter = submitterFor({
+        submittedBy: assignment.submittedBy ?? null,
+        section: student?.section ?? null,
+        student: grade.student,
+      });
       names.set(key, {
         key,
         name: section
           ? (sectionName(section) ?? "Team")
           : (student?.name ?? ""),
         student: section ? null : grade.student,
+        through: grade.student,
+        lateness: late,
         draft: work.status === "draft",
+        submission:
+          handedInAttempt(
+            inputs.attempts.filter(
+              (attempt) =>
+                attempt.assignment === assignment.assignment &&
+                attempt.submitter === submitter,
+            ),
+          )?.submission ?? null,
       });
     }
     return names.size === 0
@@ -240,20 +245,23 @@ export function notGraded(
           {
             assignment: assignment.assignment,
             title: assignment.title,
-            names: [...names.values()].sort((left, right) =>
-              left.name.localeCompare(right.name),
+            names: [...names.values()].sort(
+              (left, right) =>
+                Number(right.lateness !== null) -
+                  Number(left.lateness !== null) ||
+                left.name.localeCompare(right.name),
             ),
           },
         ];
   });
 }
 
-/** The lines without the hidden students, how many names they hold, and how many students are hidden. */
+/** The lines without the hidden students, how many names are late and not graded, and how many students are hidden. */
 export function withoutHidden(
-  lines: readonly UngradedLine[],
+  lines: readonly SettleLine[],
   hidden: ReadonlySet<string>,
-): { lines: UngradedLine[]; count: number; hidden: number } {
-  const isHidden = (name: UngradedName) =>
+): { lines: SettleLine[]; late: number; notGraded: number; hidden: number } {
+  const isHidden = (name: SettleName) =>
     name.student !== null && hidden.has(name.student);
   const shown = lines
     .map((line) => ({
@@ -261,9 +269,12 @@ export function withoutHidden(
       names: line.names.filter((name) => !isHidden(name)),
     }))
     .filter((line) => line.names.length > 0);
+  const names = shown.flatMap((line) => line.names);
+  const late = names.filter((name) => name.lateness !== null).length;
   return {
     lines: shown,
-    count: shown.reduce((sum, line) => sum + line.names.length, 0),
+    late,
+    notGraded: names.length - late,
     hidden: new Set(
       lines.flatMap((line) =>
         line.names.filter(isHidden).map((name) => name.student),
@@ -303,8 +314,6 @@ export function matchesFilters(
       return nearCutoff(grade, policy);
     case "belowC":
       return grade.grade !== null && belowC(policy, grade.grade);
-    case "late":
-      return lateWork(grade).length > 0;
     case "adjusted":
       return adjusted(grade);
     default:

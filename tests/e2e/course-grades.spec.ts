@@ -61,7 +61,9 @@ test("staff save a policy and mark it final, with nothing to release", async ({ 
   noErrors();
 });
 
-test("staff square a student's late work, undo it, and set a grace period", async ({ page }) => {
+test("staff square late work from what is left to settle, undo it, and set a grace period", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const noErrors = failOnPageErrors(page);
   const { cookie } = await authenticate(page);
@@ -74,71 +76,76 @@ test("staff square a student's late work, undo it, and set a grace period", asyn
   });
 
   await page.goto("/staff/gradebook");
-  await page
-    .getByRole("group", { name: "Show" })
-    .getByRole("button", { name: /^Late \d+$/ })
-    .click();
-  const student = page.getByRole("button", { name: learner.name, exact: true });
-  await student.click();
-  const late = page.getByRole("region", { name: "Late work" });
-  await expect(late).toContainText(seeded.title);
-  await expect(late).toContainText("3 days 1 hour late");
-  await expect(late).toContainText("5 late days left");
+  await page.getByRole("button", { name: /^\d+ late/ }).click();
+  const list = page.getByRole("region", { name: "Left to settle" });
+  const name = list.getByRole("button", { name: `${learner.name} 3 days 1 hour late` });
+  const fix = page.getByRole("dialog").filter({ hasText: learner.name });
   const toast = (words: string) => page.locator("[data-sonner-toast]", { hasText: words });
+  await name.click();
+  await expect(fix).toContainText(seeded.title);
+  await expect(fix).toContainText("5 late days left");
 
-  // Late days: the work stops being late, the student stays open, and Undo puts it back.
-  await late.getByRole("button", { name: "Use 4 late days" }).click();
-  const used = toast(`4 late days used on ${seeded.title}`);
+  // Late days: the work leaves the list, and Undo puts it back.
+  await fix.getByRole("button", { name: "Use 4 late days" }).click();
+  const used = toast(`4 late days used for ${learner.name} on ${seeded.title}`);
   await expect(used).toBeVisible();
-  await expect(late).toHaveCount(0);
-  await expect(student).toHaveAttribute("aria-expanded", "true");
+  await expect(name).toHaveCount(0);
   await used.getByRole("button", { name: "Undo" }).click();
-  await expect(late.getByRole("button", { name: "Use 4 late days" })).toBeVisible();
-  await expect(late).toContainText("5 late days left");
+  await name.click();
+  await expect(fix).toContainText("5 late days left");
 
   // Counting as on time does the same through the student's due date.
-  await late.getByRole("button", { name: "Count as on time", exact: true }).click();
-  const counted = toast(`${seeded.title} counts as on time`);
+  await fix.getByRole("button", { name: "Count as on time", exact: true }).click();
+  const counted = toast(`${seeded.title} counts as on time for ${learner.name}`);
   await expect(counted).toBeVisible();
-  await expect(late).toHaveCount(0);
+  await expect(name).toHaveCount(0);
   await counted.getByRole("button", { name: "Undo" }).click();
-  await expect(late.getByRole("button", { name: "Count as on time", exact: true })).toBeVisible();
-  await expect(late).toContainText("3 days 1 hour late");
+  await expect(name).toBeVisible();
 
   // An hour's grace takes one day off what the work needs, and Download waits for a save.
   await page.getByRole("button", { name: "Edit Ratings" }).click();
   await page.getByRole("spinbutton", { name: "Grace period, minutes" }).fill("60");
-  await expect(late.getByRole("button", { name: "Use 3 late days" })).toBeVisible();
+  await name.click();
+  await expect(fix.getByRole("button", { name: "Use 3 late days" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download final grades" })).toBeDisabled();
   noErrors();
 });
 
-test("staff list handed-in work without a released grade and hide a student from it", async ({
+test("staff open a paper nobody graded from what is left to settle, and hide a student", async ({
   page,
 }) => {
   const noErrors = failOnPageErrors(page);
   await authenticate(page);
   const waiting = seeded.learners.find((entry) => entry.state === "not-started")!;
   await page.goto("/staff/gradebook");
-  const toggle = page.getByRole("button", { name: /^\d+ not graded$/ });
-  const before = Number((await toggle.innerText()).match(/\d+/)?.[0]);
+  const counting = (n: number) =>
+    page.getByRole("button", { name: new RegExp(`(^|\\D)${n} not graded$`) });
+  const toggle = page.getByRole("button", { name: /\d+ not graded$/ });
+  const before = Number((await toggle.innerText()).match(/(\d+)\s+not graded/)?.[1]);
   await toggle.click();
-  const list = page.getByRole("region", { name: "Not graded" });
+  const list = page.getByRole("region", { name: "Left to settle" });
   await expect(list.getByRole("link", { name: seeded.title })).toHaveAttribute(
     "href",
     `/staff/assignments/${seeded.assignment}?tab=submissions`,
   );
   await expect(list).toContainText("draft");
+  const name = list.getByRole("button", { name: waiting.name, exact: true });
+  const fix = page.getByRole("dialog").filter({ hasText: waiting.name });
+  await name.click();
+  await expect(fix.getByRole("link", { name: "Open paper" })).toHaveAttribute(
+    "href",
+    new RegExp(`^/staff/assignments/${seeded.assignment}\\?tab=submissions#attempt-.+`),
+  );
 
   // A hidden student stays hidden after a reload, until Show.
-  await list.getByRole("button", { name: `Hide ${waiting.name}` }).click();
-  await expect(page.getByRole("button", { name: `${before - 1} not graded` })).toBeVisible();
+  await fix.getByRole("button", { name: "Hide" }).click();
+  await expect(counting(before - 1)).toBeVisible();
   await expect(list).toContainText("1 hidden");
   await page.reload();
-  await page.getByRole("button", { name: `${before - 1} not graded` }).click();
+  await counting(before - 1).click();
   await list.getByRole("button", { name: "Show" }).click();
-  await expect(page.getByRole("button", { name: `${before} not graded` })).toBeVisible();
-  await expect(list.getByRole("button", { name: `Hide ${waiting.name}` })).toBeVisible();
+  await expect(counting(before)).toBeVisible();
+  await expect(name).toBeVisible();
   noErrors();
 });
 

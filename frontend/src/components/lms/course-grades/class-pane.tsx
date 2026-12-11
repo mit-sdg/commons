@@ -18,25 +18,20 @@ import {
   type Filters,
   headline,
   isFiltered,
-  lateWork,
   leftOut,
   matchesFilters,
   NO_FILTERS,
   notCountedHint,
-  notGraded,
   rankGrades,
   showLetter,
+  toSettle,
   withDividers,
   withoutHidden,
 } from "./class-helpers";
+import { SettleList, SettleToggle, useHiddenStudents } from "./class-settle";
 import { DotStrip } from "./class-strip";
 import { OpenedStudent } from "./class-student";
 import { ClassTable } from "./class-table";
-import {
-  NotGradedList,
-  NotGradedToggle,
-  useHiddenStudents,
-} from "./class-ungraded";
 import type { ClassPaneProps } from "./types";
 
 const PILL =
@@ -97,12 +92,12 @@ export function ClassPane({
   const hint = notCountedHint(leftOut(grades), policy.missing);
   const [listed, setListed] = useState(false);
   const [hidden, setHidden] = useHiddenStudents();
-  const gaps = notGraded(
+  const gaps = toSettle(
     grades,
     inputs,
     (section) => sectionNames.get(section) ?? null,
   );
-  const ungraded = withoutHidden(gaps, hidden);
+  const settle = withoutHidden(gaps, hidden);
   const counts = letterCounts(grades, policy);
 
   // Changed shows only while comparing; without a comparison it is Everyone.
@@ -110,29 +105,21 @@ export function ClassPane({
     !comparison && "chip" in filters.filter && filters.filter.chip === "changed"
       ? { ...filters, filter: { chip: "everyone" } }
       : filters;
-  // Under Late, the open student stays listed once their late work is
-  // squared, so the grade is seen to move; search and the section still apply.
-  const onLate = "chip" in shown.filter && shown.filter.chip === "late";
   const visible = grades.filter((grade) =>
     matchesFilters(
       grade,
       students.get(grade.student),
       policy,
-      onLate && grade.student === open
-        ? { ...shown, filter: { chip: "everyone" } }
-        : shown,
+      shown,
       comparison ? differ : null,
     ),
   );
   const filtered = isFiltered(shown);
-  const late = grades.filter((grade) => lateWork(grade).length > 0).length;
   const chips: [Chip, string, number?][] = [
     ...(comparison
       ? ([["changed", "Changed", differ.size]] as [Chip, string, number][])
       : []),
-    ...CHIPS.map(([chip, label]): [Chip, string, number?] =>
-      chip === "late" ? [chip, label, late] : [chip, label],
-    ),
+    ...CHIPS,
   ];
 
   function choose(key: string | null) {
@@ -229,17 +216,21 @@ export function ClassPane({
           <h2 className="font-display text-2xl font-semibold">{said}</h2>
           {hint && <InlineHelp label="What counts">{hint}</InlineHelp>}
           {gaps.length > 0 && (
-            <NotGradedToggle
-              count={ungraded.count}
+            <SettleToggle
+              late={settle.late}
+              notGraded={settle.notGraded}
               open={listed}
               onToggle={() => setListed(!listed)}
             />
           )}
         </div>
         {listed && gaps.length > 0 && (
-          <NotGradedList
-            lines={ungraded.lines}
-            hidden={ungraded.hidden}
+          <SettleList
+            lines={settle.lines}
+            hidden={settle.hidden}
+            inputs={inputs}
+            readOnly={readOnly}
+            onChanged={onChanged}
             onHide={(student) => setHidden(new Set([...hidden, student]))}
             onShowAll={() => setHidden(new Set())}
           />
@@ -355,18 +346,7 @@ export function ClassPane({
                 key={chip}
                 type="button"
                 aria-pressed={on}
-                onClick={() => {
-                  // Late opens on late work only: a student opened elsewhere closes.
-                  if (
-                    chip === "late" &&
-                    !grades.some(
-                      (grade) =>
-                        grade.student === open && lateWork(grade).length > 0,
-                    )
-                  )
-                    setOpen(null);
-                  setFilters({ ...filters, filter: { chip } });
-                }}
+                onClick={() => setFilters({ ...filters, filter: { chip } })}
                 className={cn(
                   PILL,
                   "py-0.5",
