@@ -4,16 +4,17 @@ Course staff turn released competency ratings into a course grade. A policy
 says how: the value of each rating and of missing work, a grace period, what
 late work without late days counts as, groups of assignments or skills with
 their weights, an attendance rule, and the grade lines. Staff try policies side by side, record
-the few judgments a policy can't make as overrides, and download the final
-grades.
+the few judgments a policy can't make as overrides, download the final
+grades, and release each student's final grade to them as one letter.
 
 ## Who reads and changes what
 
 The page shows every student's average and rank, so it is read by a caller
 holding `grade` who is not enrolled as an active student; the same rule
-guards the staff gradebook. Changing policies and overrides, and downloading,
-needs `grade-policies` as well as reading the page. Administrators hold both
-through `administer`.
+guards the staff gradebook. Changing policies and overrides, downloading,
+and releasing or hiding the final grades need `grade-policies` as well as
+reading the page. Administrators hold both through `administer`. An active
+student reads one thing: their own letter in the open release.
 
 ## The inputs
 
@@ -66,15 +67,16 @@ range. A skill row follows one skill across the term by its latest, best, or
 average rating, from personal work or from all work; team work is the work of
 kind Final project. Each average is rounded to two decimals once and graded
 from the rounded value. The letter comes from the lines in the policy's grade
-set, then the attendance rule caps it, then an override replaces it.
+set, then the attendance rule caps it, then an override replaces it. An
+override to A+ ranks as an A wherever letters are compared. An override to no
+grade leaves the student without a course grade.
 
 ## Policies and overrides
 
 [Course.courseGrades.Read](reaction:Course.courseGrades.Read) forms
 [the page](former:Course.courseGrades.theCourseGradesPage): the inputs,
 [every policy](former:Course.courseGrades.thePolicies) without its
-specification, [the releases](former:Course.courseGrades.theReleaseHistory),
-[the standing updates of single students](former:Course.courseGrades.theStudentUpdates),
+specification, [the releases of final grades](former:Course.courseGrades.theFinalGradeReleases),
 and the sections. [Course.courseGrades.ReadPolicy](reaction:Course.courseGrades.ReadPolicy)
 reads one policy's current specification and
 [Course.courseGrades.ReadVersion](reaction:Course.courseGrades.ReadVersion) one
@@ -92,18 +94,54 @@ and [Course.courseGrades.MarkFinal](reaction:Course.courseGrades.MarkFinal)
 pass straight to Policymaking.
 
 [Course.courseGrades.SetOverride](reaction:Course.courseGrades.SetOverride)
-records a grade and a reason for an active student. The grade it replaced is
+records a grade and a reason for an active student. The grade is A+, one of
+the named policy's letters, or no grade, checked by
+[overrideValueAllowed](computation:overrideValueAllowed); any other text is
+answered with `INVALID_OVERRIDE`. The grade it replaced is
 worked out here by [overrideReplaced](computation:overrideReplaced) from the
 named policy's saved version over the current inputs; the browser never
 supplies it. [Course.courseGrades.ClearOverride](reaction:Course.courseGrades.ClearOverride)
 removes one.
 
-## Releases and the download
+## Releasing final grades
 
-Course grades are not released to students from this page. The releases and
-the standing updates the page reads are editions of the reserved material
-`course-grades`, or of one student, in CourseGradePublishing, with what each
-released kept in CourseGradeSnapshotting. No endpoint publishes one.
+A release gives each student their final grade as one letter, with no average
+and no breakdown. [finalGrades](computation:finalGrades) works the letters out
+under the final policy as saved, over the inputs as of now, and leaves out a
+student without a course grade.
+
+The request carries the letters the person releasing was shown.
+[sameLetters](computation:sameLetters) compares them with the letters worked
+out here, and a request whose letters differ is answered with `GRADES_CHANGED`
+and changes nothing, so the grades staff confirmed are the grades released.
+
+[Course.courseGrades.Release](reaction:Course.courseGrades.Release) keeps the
+grades in CourseGradeSnapshotting under [releaseKey](computation:releaseKey),
+a subject made from the moment of the release, and then publishes an edition
+of the reserved material `course-grades` in CourseGradePublishing at that same
+moment. The grades are kept before the edition opens: a release that stops
+between the two steps leaves no open edition, students read nothing, and the
+release can be made again.
+[Course.courseGrades.ReleaseAgain](reaction:Course.courseGrades.ReleaseAgain)
+runs when an edition is open: it keeps the new grades, closes the open
+edition, and publishes the next. Every release stays in the record with who
+made it and when, and its kept grades never change.
+[Course.courseGrades.ReleaseRefused](reaction:Course.courseGrades.ReleaseRefused)
+answers `GRADES_CHANGED`, `NO_FINAL_POLICY` when no policy is final, and
+`FORBIDDEN`. [Course.courseGrades.Hide](reaction:Course.courseGrades.Hide)
+closes the open edition, and students read nothing until the next release.
+
+The releases the page reads are those editions, newest first, each with the
+grades kept for it through [releasedGrades](computation:releasedGrades).
+
+[Course.courseGrades.Mine](reaction:Course.courseGrades.Mine) answers an
+active student with their own letter in the grades kept for the open edition,
+whichever edition opened last, picked out here by
+[ownFinalGrade](computation:ownFinalGrade), and with nothing else the release
+keeps. A student the release leaves out, a student added after it, and every
+student while no release is open are answered alike, with no grade.
+
+## The download
 
 [Course.courseGrades.Export](reaction:Course.courseGrades.Export) writes the
 final grades as CSV with [courseGradesCsv](computation:courseGradesCsv): one
@@ -127,16 +165,26 @@ policyIsWellFormed(specification: Json) : Bool
 overrideReplaced(specification: Json, inputs: Json, student: String, at: Date) : String
   Answers the student's grade under the policy after the attendance rule, as of now.
 
+overrideValueAllowed(specification: Json, value: String) : Bool
+  Says whether an override may set this grade under the policy: A+, one of the policy's letters, or no grade.
+
 releasedPolicy(policy: String, name: String, version: Number, specification: Json) : Json
   Keeps the final policy's identity, name, version, and specification together.
 
+finalGrades(policy: Json, inputs: Json, at: Date) : Json
+  Answers the policy with each student's letter under it as of now, leaving out a student without a course grade.
 
+sameLetters(value: Json, letters: Json) : Bool
+  Says whether the letters a request carries are exactly the letters worked out for the release, student for student.
 
+releaseKey(at: Date) : String
+  Answers the subject a release's grades are kept under, made from the moment the release opens.
 
+releasedGrades(value: Json) : Json
+  Answers a release's kept policy and letters, or nothing when no readable grades were kept.
 
-
-releaseSummary(value: CourseGradeRelease) : Json
-  Answers what staff see of a release or an update: every card and who was held, without the inputs.
+ownFinalGrade(student: String, value: Json) : String
+  Answers the student's letter when the kept grades name them, and nothing otherwise.
 
 courseGradesCsv(policy: Json, inputs: Json, sections: Seq, at: Date) : String
   Writes the final grades as CSV with CRLF line endings, quoting text that needs it.
@@ -146,10 +194,15 @@ courseGradesCsv(policy: Json, inputs: Json, sections: Seq, at: Date) : String
 Course.courseGrades.ClearOverride at /course-grades/clear-override
 Course.courseGrades.CreatePolicy at /course-grades/create
 Course.courseGrades.Export at /grades/export
+Course.courseGrades.Hide at /course-grades/hide
 Course.courseGrades.MarkFinal at /course-grades/mark-final
+Course.courseGrades.Mine at /course-grades/mine
 Course.courseGrades.Read at /course-grades/read
 Course.courseGrades.ReadPolicy at /course-grades/policy
 Course.courseGrades.ReadVersion at /course-grades/version
+Course.courseGrades.Release at /course-grades/release
+Course.courseGrades.ReleaseAgain at /course-grades/release
+Course.courseGrades.ReleaseRefused at /course-grades/release
 Course.courseGrades.RemovePolicy at /course-grades/remove
 Course.courseGrades.RenamePolicy at /course-grades/rename
 Course.courseGrades.SavePolicy at /course-grades/save

@@ -1,40 +1,50 @@
 import type { Output } from "@/lib/api";
-import { api, publicErrorMessage, unwrap } from "@/lib/api";
+import { api, isApiError, publicErrorMessage, unwrap } from "@/lib/api";
 import {
-  type CourseGradeCard,
   type CourseGradeInputs,
   type CoursePolicy,
   courseGrades,
+  type FinalGrades,
+  finalGrades,
   type GradeSet,
   gradeOrder,
+  gradeRank,
   lineGrade,
+  NO_GRADE,
+  overrideValues,
   type PolicyGroup,
   type PolicyRow,
   policyIsWellFormed,
-  type ReleaseSettings,
   type StudentGrade,
   TEAM_KIND,
 } from "../../../src/computations/course-grades.ts";
 import { lateDayCap } from "../../../src/computations/coursework.ts";
 
 export type {
-  CourseGradeCard,
   CourseGradeInputs,
   CoursePolicy,
+  FinalGrades,
   GradeSet,
   PolicyGroup,
   PolicyRow,
-  ReleaseSettings,
   StudentGrade,
 };
-export { courseGrades, gradeOrder, lateDayCap, lineGrade, policyIsWellFormed };
+export {
+  courseGrades,
+  finalGrades,
+  gradeOrder,
+  lateDayCap,
+  lineGrade,
+  NO_GRADE,
+  overrideValues,
+  policyIsWellFormed,
+};
 
 export type CourseGradesPage = NonNullable<
   Output<"/course-grades/read">["page"]
 >;
 export type PolicySummary = CourseGradesPage["policies"][number];
 export type ReleaseEntry = CourseGradesPage["releases"][number];
-export type StudentUpdate = CourseGradesPage["updates"][number];
 
 /* ---------- Reads and actions ---------- */
 
@@ -52,6 +62,13 @@ export async function loadPolicy(policy: string) {
 export async function loadVersion(policy: string, version: number) {
   const read = unwrap(await api["course-grades"].version({ policy, version }));
   return { ...read, specification: read.specification as CoursePolicy };
+}
+
+/** A student's own final grade: their letter, or null while none is released to them. */
+export async function loadMyFinalGrade(): Promise<string | null> {
+  const read = await api["course-grades"].mine({});
+  // Refused for anyone who is not an active student; they have no letter.
+  return isApiError(read) ? null : read.grade;
 }
 
 type Result<T> =
@@ -95,6 +112,10 @@ export const courseGradeActions = {
   clearOverride: (student: string) =>
     attempt(api["course-grades"]["clear-override"]({ student })),
   exportCsv: () => attempt(api.grades.export({})),
+  /** Refused with `CONFLICT` unless `letters` are the grades as the server works them out. */
+  release: (letters: Record<string, string>) =>
+    attempt(api["course-grades"].release({ letters })),
+  hide: () => attempt(api["course-grades"].hide({})),
   /** Spend a student's late days on an assignment: a first use, or a new total over the standing one. */
   useLateDays: (
     learner: string,
@@ -319,14 +340,17 @@ export function changesBetween(
 
 /* ---------- The class at a glance ---------- */
 
-/** The letters the policy grades with, best first, and how many students hold each. */
+/** The letters the policy grades with, best first, and how many students hold each; an A+ counts as an A. */
 export function letterCounts(
   grades: StudentGrade[],
   policy: CoursePolicy,
 ): { grade: string; count: number }[] {
-  return gradeOrder(policy).map((grade) => ({
+  return gradeOrder(policy).map((grade, rank) => ({
     grade,
-    count: grades.filter((entry) => entry.grade === grade).length,
+    count: grades.filter(
+      (entry) =>
+        entry.grade !== null && gradeRank(policy, entry.grade) === rank,
+    ).length,
   }));
 }
 
@@ -338,8 +362,7 @@ export function medianGrade(
   const order = gradeOrder(policy);
   const ranks = grades
     .filter((grade) => grade.grade !== null)
-    .map((grade) => order.indexOf(grade.grade!))
-    .filter((rank) => rank >= 0)
+    .map((grade) => gradeRank(policy, grade.grade!))
     .sort((left, right) => left - right);
   if (ranks.length === 0) return null;
   return order[ranks[Math.floor((ranks.length - 1) / 2)]!] ?? null;

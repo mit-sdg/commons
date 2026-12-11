@@ -240,7 +240,7 @@ export interface StudentGrade {
   lineGrade: string | null;
   /** The letter after the attendance rule. */
   policyGrade: string | null;
-  /** The letter after any override. */
+  /** The letter after any override; null under an override to no grade. */
   grade: string | null;
   cappedBy: AttendanceRule | null;
   override: OverrideInput | null;
@@ -529,6 +529,17 @@ export function gradeRank(policy: CoursePolicy, grade: string): number {
   return first >= 0 ? first : order.length - 1;
 }
 
+/** An override to A+: an A with a mark the lines never give. It ranks as an A. */
+export const A_PLUS = "A+";
+
+/** An override that leaves a student without a course grade. */
+export const NO_GRADE = "No grade";
+
+/** The grades an override may set under a policy: A+, the policy's letters, and no grade. */
+export function overrideValues(policy: CoursePolicy): string[] {
+  return [A_PLUS, ...gradeOrder(policy), NO_GRADE];
+}
+
 /** The letter for an average under the policy's lines. */
 export function lineGrade(policy: CoursePolicy, average: number): string {
   const lines = [...policy.lines[policy.gradeSet]].sort((left, right) => right.at - left.at);
@@ -595,7 +606,7 @@ export function studentGrade(
     average,
     lineGrade: fromLines,
     policyGrade,
-    grade: override?.value ?? policyGrade,
+    grade: override === null ? policyGrade : override.value === NO_GRADE ? null : override.value,
     cappedBy,
     override,
     lectures: { attended, total: lectures.total },
@@ -614,16 +625,6 @@ export function courseGrades(
   return inputs.students.map((student) =>
     studentGrade(policy, inputs, student.user, dueBy, at, index, lectures),
   );
-}
-
-/** Why a student is held at a release: below C, or drafts and ungraded work the policy counts. */
-export function holdReasons(policy: CoursePolicy, grade: StudentGrade): string[] {
-  const reasons: string[] = [];
-  if (grade.grade !== null && belowC(policy, grade.grade)) reasons.push("below C");
-  const counted = Object.values(grade.work).filter((work) => work.counted);
-  if (counted.some((work) => work.status === "draft")) reasons.push("draft");
-  if (counted.some((work) => work.status === "ungraded")) reasons.push("ungraded");
-  return reasons;
 }
 
 /* ---------- Building the inputs from the class-wide reads ---------- */
@@ -725,346 +726,14 @@ export function lectureSubjectList({
   return [...lectures, ...parts.map((part) => part.edition)];
 }
 
-/* ---------- What a student sees ---------- */
+/* ---------- The final policy ---------- */
 
-/** One row of a student's breakdown. */
-export interface CardRow {
-  title: string;
-  value: number | null;
-  /** "9/10" for a points assignment. */
-  points: string | null;
-  /** Why a row is left out or counts as Missing. */
-  note: string | null;
-}
-
-export interface CardGroup {
-  name: string;
-  weight: number;
-  value: number | null;
-  rows: CardRow[];
-}
-
-/** A student's released course grade: only what the student may see. */
-export interface CourseGradeCard {
-  status: "released" | "held";
-  dueBy: string;
-  average: number | null;
-  scale: { low: number; high: number };
-  letter: string | null;
-  groups: CardGroup[] | null;
-  lectures: { attended: number; total: number } | null;
-  rules: { ratings: Record<RatingName, number>; missing: number; late: CoursePolicy["late"] };
-}
-
-export interface ReleaseSettings {
-  dueBy: string;
-  breakdown: boolean;
-  letter: boolean;
-  includeOverrides: boolean;
-}
-
-const NOTES: Partial<Record<WorkStatus, string>> = {
-  late: "late, no late days",
-  missing: "missing",
-  excused: "excused, left out",
-  draft: "not released yet, left out",
-  ungraded: "not released yet, left out",
-  notDue: "not due yet",
-  notAssessed: "not assessed, left out",
-};
-
-function assignmentTitle(inputs: CourseGradeInputs, assignment: string): string {
-  return inputs.assignments.find((entry) => entry.assignment === assignment)?.title ?? "";
-}
-
-function skillName(inputs: CourseGradeInputs, standard: string): string {
-  for (const assessment of inputs.assessments)
-    for (const criterion of assessment.criteria)
-      if (criterion.standard === standard && criterion.name) return criterion.name;
-  return standard;
-}
-
-/** The card a student sees for one grade under the release settings. */
-export function courseGradeCard(
-  policy: CoursePolicy,
-  inputs: CourseGradeInputs,
-  grade: StudentGrade,
-  settings: ReleaseSettings,
-  held: boolean,
-): CourseGradeCard {
-  const { low, high } = ratingRange(policy);
-  const rules = { ratings: policy.ratings, missing: policy.missing, late: policy.late };
-  if (held)
-    return {
-      status: "held",
-      dueBy: settings.dueBy,
-      average: null,
-      scale: { low, high },
-      letter: null,
-      groups: null,
-      lectures: null,
-      rules,
-    };
-  const rowOf = new Map(policy.groups.flatMap((group) => group.rows.map((row) => [row.key, row])));
-  const groups = settings.breakdown
-    ? grade.groups.map((group) => ({
-        name: group.name,
-        weight: group.weight,
-        value: group.value,
-        rows: group.rows.map((row): CardRow => {
-          const authored = rowOf.get(row.key)!;
-          if (authored.type === "skill")
-            return {
-              title: skillName(inputs, authored.standard),
-              value: row.value === null ? null : round2(row.value),
-              points: null,
-              note: null,
-            };
-          const work = grade.work[authored.assignment];
-          const note = work ? (NOTES[work.status] ?? null) : null;
-          return {
-            title: assignmentTitle(inputs, authored.assignment),
-            value: work && COUNTED.has(work.status) ? round2(work.value!) : null,
-            points: work?.points ? `${work.points.score}/${work.points.outOf}` : null,
-            note:
-              note && (work!.status === "late" || work!.status === "missing")
-                ? `${note}: ${policy.missing}`
-                : note,
-          };
-        }),
-      }))
-    : null;
-  return {
-    status: "released",
-    dueBy: settings.dueBy,
-    average: grade.average,
-    scale: { low, high },
-    letter: settings.letter ? (settings.includeOverrides ? grade.grade : grade.policyGrade) : null,
-    groups,
-    lectures: policy.attendance.length > 0 ? grade.lectures : null,
-    rules,
-  };
-}
-
-/* ---------- Releases ---------- */
-
+/** The final policy as the download and a release keep it. */
 export interface ReleasedPolicy {
   policy: string;
   name: string;
   version: number;
   specification: CoursePolicy;
-}
-
-/** What a release keeps once for the class: the assignments and the lecture dates. */
-export interface ReleasedCourse {
-  assignments: AssignmentInput[];
-  unitHours: number;
-  lectureRuns: { run: string; openedAt: string | Date }[];
-  timezone: string | null;
-}
-
-/** The rows of the inputs that stand for one student, and the lecture runs they joined. */
-export interface StudentRecord {
-  student: StudentInput;
-  releases: ReleaseInput[];
-  attempts: AttemptInput[];
-  assessments: AssessmentInput[];
-  uses: UseInput[];
-  lectures: string[];
-  override: OverrideInput | null;
-}
-
-/** What a release keeps for one student: their card, why they were held, and their inputs. */
-export interface StudentCopy {
-  card: CourseGradeCard;
-  held: string[] | null;
-  record: StudentRecord;
-}
-
-/** What one class release keeps: its policy, settings, the course once, and a copy per student. */
-export interface CourseGradeRelease {
-  kind: "release";
-  policy: ReleasedPolicy;
-  settings: ReleaseSettings;
-  course: ReleasedCourse;
-  releasedBy: string;
-  releasedAt: string;
-  students: Record<string, StudentCopy>;
-}
-
-/** What an update of one student's course grade keeps: the same, for that student alone. */
-export interface CourseGradeUpdate {
-  kind: "update";
-  policy: ReleasedPolicy;
-  settings: ReleaseSettings;
-  course: ReleasedCourse;
-  student: string;
-  reason: string;
-  releasedBy: string;
-  releasedAt: string;
-  copy: StudentCopy;
-}
-
-function releasedCourse(inputs: CourseGradeInputs): ReleasedCourse {
-  return {
-    assignments: inputs.assignments,
-    unitHours: inputs.unitHours,
-    lectureRuns: inputs.lectureRuns.map(({ run, openedAt }) => ({ run, openedAt })),
-    timezone: inputs.timezone,
-  };
-}
-
-function studentRecord(inputs: CourseGradeInputs, student: string): StudentRecord {
-  const submitter = submitters(inputs);
-  const assignmentOf = new Map(inputs.assignments.map((entry) => [entry.assignment, entry]));
-  const submitterOn = (assignment: string) =>
-    submitter(assignmentOf.get(assignment) ?? {}, student);
-  return {
-    student: inputs.students.find((entry) => entry.user === student) ?? {
-      user: student,
-      section: null,
-      email: "",
-      name: "",
-    },
-    releases: inputs.releases.filter((entry) => entry.assignee === student),
-    attempts: inputs.attempts.filter((entry) => entry.submitter === submitterOn(entry.assignment)),
-    assessments: inputs.assessments.filter((entry) => entry.learner === submitterOn(entry.item)),
-    uses: inputs.uses.filter((entry) => entry.learner === student),
-    lectures: inputs.lectureRuns
-      .filter((run) => run.joined.includes(student))
-      .map((run) => run.run),
-    override: inputs.overrides.find((entry) => entry.subject === student) ?? null,
-  };
-}
-
-/** The inputs one student's copy was computed from, rebuilt from what the release keeps. */
-export function copyInputs(course: ReleasedCourse, record: StudentRecord): CourseGradeInputs {
-  const user = record.student.user;
-  return {
-    assignments: course.assignments,
-    releases: record.releases,
-    attempts: record.attempts,
-    assessments: record.assessments,
-    uses: record.uses,
-    unitHours: course.unitHours,
-    students: [record.student],
-    lectureRuns: course.lectureRuns.map((run) => ({
-      ...run,
-      joined: record.lectures.includes(run.run) ? [user] : [],
-    })),
-    timezone: course.timezone,
-    overrides: record.override === null ? [] : [record.override],
-  };
-}
-
-/**
- * A release to the class under the final policy. Students the review holds
- * get the held card unless staff released them by name.
- */
-export function releaseValue({
-  policy,
-  inputs,
-  settings,
-  release,
-  by,
-  at,
-}: {
-  policy: ReleasedPolicy;
-  inputs: CourseGradeInputs;
-  settings: ReleaseSettings;
-  release: string[];
-  by: string;
-  at: Date;
-}): CourseGradeRelease {
-  const spec = policy.specification;
-  const grades = courseGrades(spec, inputs, new Date(settings.dueBy), at);
-  const students: Record<string, StudentCopy> = {};
-  for (const grade of grades) {
-    const reasons = holdReasons(spec, grade);
-    const holding = reasons.length > 0 && !release.includes(grade.student);
-    students[grade.student] = {
-      card: courseGradeCard(spec, inputs, grade, settings, holding),
-      held: holding ? reasons : null,
-      record: studentRecord(inputs, grade.student),
-    };
-  }
-  return {
-    kind: "release",
-    policy,
-    settings,
-    course: releasedCourse(inputs),
-    releasedBy: by,
-    releasedAt: at.toISOString(),
-    students,
-  };
-}
-
-/** One student's card re-released under the class release's policy and settings. */
-export function updateValue({
-  release,
-  inputs,
-  student,
-  reason,
-  by,
-  at,
-}: {
-  release: CourseGradeRelease;
-  inputs: CourseGradeInputs;
-  student: string;
-  reason: string;
-  by: string;
-  at: Date;
-}): CourseGradeUpdate {
-  const spec = release.policy.specification;
-  const grade = studentGrade(spec, inputs, student, new Date(release.settings.dueBy), at);
-  return {
-    kind: "update",
-    policy: release.policy,
-    settings: release.settings,
-    course: releasedCourse(inputs),
-    student,
-    reason,
-    releasedBy: by,
-    releasedAt: at.toISOString(),
-    copy: {
-      card: courseGradeCard(spec, inputs, grade, release.settings, false),
-      held: null,
-      record: studentRecord(inputs, student),
-    },
-  };
-}
-
-/**
- * What one student sees: their card from the open class release, or from
- * their own update when it is newer; "withdrawn" when the latest release is
- * hidden; "none" before any release that names them.
- */
-export function ownCourseGrade({
-  student,
-  release,
-  releaseOpen,
-  releaseOpenedAt,
-  update,
-  updateOpen,
-  updateOpenedAt,
-}: {
-  student: string;
-  release: CourseGradeRelease | null;
-  releaseOpen: boolean | null;
-  releaseOpenedAt: string | Date | null;
-  update: CourseGradeUpdate | null;
-  updateOpen: boolean | null;
-  updateOpenedAt: string | Date | null;
-}): { state: "none" | "withdrawn" | "released"; card: CourseGradeCard | null } {
-  if (release == null) return { state: "none", card: null };
-  if (!releaseOpen) return { state: "withdrawn", card: null };
-  const newer =
-    update != null &&
-    updateOpen === true &&
-    update.student === student &&
-    time(updateOpenedAt!) >= time(releaseOpenedAt!);
-  const card = newer ? update.copy.card : (release.students[student]?.card ?? null);
-  return card === null ? { state: "none", card: null } : { state: "released", card };
 }
 
 /* ---------- Overrides and the download ---------- */
@@ -1082,6 +751,90 @@ export function overrideReplaced({
   at: Date;
 }): string {
   return studentGrade(specification, inputs, student, at, at).policyGrade ?? "";
+}
+
+/** Whether an override may set this grade under a policy. */
+export function overrideValueAllowed({
+  specification,
+  value,
+}: {
+  specification: CoursePolicy;
+  value: string;
+}): boolean {
+  return typeof value === "string" && overrideValues(specification).includes(value.trim());
+}
+
+/* ---------- Final grades ---------- */
+
+/** What a release of final grades keeps: the policy it was worked out under and each student's letter. */
+export interface FinalGrades {
+  policy: ReleasedPolicy;
+  /** By student. A student without a course grade is left out. */
+  letters: Record<string, string>;
+}
+
+/** The final grades under the final policy as saved, as of now. */
+export function finalGrades({
+  policy,
+  inputs,
+  at,
+}: {
+  policy: ReleasedPolicy;
+  inputs: CourseGradeInputs;
+  at: Date;
+}): FinalGrades {
+  const letters: Record<string, string> = {};
+  for (const grade of courseGrades(policy.specification, inputs, at, at))
+    if (grade.grade !== null) letters[grade.student] = grade.grade;
+  return { policy, letters };
+}
+
+const isLetters = (value: unknown): value is Record<string, string> =>
+  object(value) && Object.values(value).every(text);
+
+/** Whether a release would give exactly the letters the person releasing was shown. */
+export function sameLetters({
+  value,
+  letters,
+}: {
+  value: FinalGrades;
+  letters: Record<string, string>;
+}): boolean {
+  if (!isLetters(letters)) return false;
+  const shown = Object.keys(letters);
+  return (
+    shown.length === Object.keys(value.letters).length &&
+    shown.every(
+      (student) =>
+        Object.hasOwn(value.letters, student) && value.letters[student] === letters[student],
+    )
+  );
+}
+
+/** The subject a release's grades are kept under, from the moment it opens. */
+export function releaseKey({ at }: { at: string | Date | null }): string {
+  if (at === null) return "";
+  const time = new Date(at).getTime();
+  return Number.isFinite(time) ? `final-grades:${new Date(time).toISOString()}` : "";
+}
+
+/** A release's kept grades, or null when nothing readable was kept. */
+export function releasedGrades({ value }: { value: FinalGrades | null }): FinalGrades | null {
+  if (!object(value)) return null;
+  const { policy, letters } = value as Partial<FinalGrades>;
+  return object(policy) && isLetters(letters) ? { policy, letters } : null;
+}
+
+/** The one letter a student reads: theirs in the open release's kept grades, else null. */
+export function ownFinalGrade({
+  student,
+  value,
+}: {
+  student: string;
+  value: FinalGrades | null;
+}): string | null {
+  const kept = releasedGrades({ value });
+  return kept !== null && Object.hasOwn(kept.letters, student) ? kept.letters[student]! : null;
 }
 
 const CSV_HEADER_START = ["Student name", "Email", "Team"];
@@ -1238,74 +991,4 @@ export function releasedPolicy({
   specification,
 }: ReleasedPolicy): ReleasedPolicy {
   return { policy, name, version, specification };
-}
-
-/** Whether a release's settings are complete: a readable cutoff and three switches. */
-export function validReleaseSettings({
-  dueBy,
-  breakdown,
-  letter,
-  includeOverrides,
-  release,
-}: {
-  dueBy: string;
-  breakdown: boolean;
-  letter: boolean;
-  includeOverrides: boolean;
-  release: string[];
-}): boolean {
-  return (
-    typeof dueBy === "string" &&
-    Number.isFinite(Date.parse(dueBy)) &&
-    typeof breakdown === "boolean" &&
-    typeof letter === "boolean" &&
-    typeof includeOverrides === "boolean" &&
-    Array.isArray(release) &&
-    release.every((entry) => typeof entry === "string")
-  );
-}
-
-/** A release's settings; overrides go with the letter, so they are off without it. */
-export function releaseSettings({
-  dueBy,
-  breakdown,
-  letter,
-  includeOverrides,
-}: ReleaseSettings): ReleaseSettings {
-  return {
-    dueBy: new Date(dueBy).toISOString(),
-    breakdown,
-    letter,
-    includeOverrides: letter && includeOverrides,
-  };
-}
-
-/** What staff see of a class release: every card and who was held, without the inputs. */
-export type ReleaseSummary = Omit<CourseGradeRelease, "course" | "students"> & {
-  cards: Record<string, CourseGradeCard>;
-  held: Record<string, string[]>;
-};
-
-/** What staff see of an update: its card, without the inputs. */
-export type UpdateSummary = Omit<CourseGradeUpdate, "course" | "copy"> & { card: CourseGradeCard };
-
-/** What staff see of a release or an update: everything but the inputs it was computed from. */
-export function releaseSummary({
-  value,
-}: {
-  value: CourseGradeRelease | CourseGradeUpdate | null;
-}): ReleaseSummary | UpdateSummary | null {
-  if (value === null) return null;
-  if (value.kind === "update") {
-    const { course: _course, copy, ...summary } = value;
-    return { ...summary, card: copy.card };
-  }
-  const { course: _course, students, ...summary } = value;
-  const cards: Record<string, CourseGradeCard> = {};
-  const held: Record<string, string[]> = {};
-  for (const [student, copy] of Object.entries(students)) {
-    cards[student] = copy.card;
-    if (copy.held !== null) held[student] = copy.held;
-  }
-  return { ...summary, cards, held };
 }

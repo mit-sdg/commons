@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
-  type CourseGradeCard,
   type CourseGradeInputs,
-  type CourseGradesPage,
   type ReleaseEntry,
-  type ReleaseSettings,
   type StudentGrade,
   startingPolicy,
 } from "@/lib/course-grades";
 import {
   assignmentCaptions,
   bySkill,
-  copiesShown,
-  copyDiffers,
-  copyShows,
   differentLetters,
   differingStudents,
   groupShare,
@@ -22,6 +16,8 @@ import {
   isFiltered,
   lateDayOffer,
   leftOut,
+  letterDiffers,
+  lettersShown,
   matchesFilters,
   movedPolicyGrade,
   moveLine,
@@ -30,8 +26,8 @@ import {
   rankGrades,
   reasonOf,
   shortNames,
-  showCopy,
   showLetter,
+  showReleased,
   stackDots,
   stripRange,
   toSettle,
@@ -543,7 +539,7 @@ describe("the headline", () => {
     ];
     expect(differentLetters(mine, theirs)).toEqual(new Set(["ana", "ben"]));
     const differ = (grades: StudentGrade[]) =>
-      differingStudents(grades, policy, { grades: theirs, copies: null }).size;
+      differingStudents(grades, { grades: theirs, letters: null }).size;
     expect(
       headline({
         grades: mine,
@@ -565,13 +561,6 @@ describe("the headline", () => {
         comparison: { differ: differ(mine.slice(0, 1)) },
       }),
     ).toBe("1 student changes letter");
-    expect(
-      headline({
-        grades: mine,
-        median: "C",
-        comparison: { differ: 3, by: "average" },
-      }),
-    ).toBe("3 students change average");
   });
 
   test("the hint names only the counts that aren't zero", () => {
@@ -673,134 +662,41 @@ describe("the headline", () => {
 });
 
 describe("what students see", () => {
-  const settings = (letter: boolean, includeOverrides = true) =>
-    ({
-      dueBy: "2026-10-16T23:59:59.000Z",
-      breakdown: true,
-      letter,
-      includeOverrides: letter && includeOverrides,
-    }) satisfies ReleaseSettings;
-  const card = (
-    status: "released" | "held",
-    average: number | null,
-    letter: string | null = null,
-  ) =>
-    ({
-      status,
-      dueBy: "2026-10-16T23:59:59.000Z",
-      average: status === "held" ? null : average,
-      scale: { low: 1, high: 4 },
-      letter: status === "held" ? null : letter,
-      groups: null,
-      lectures: null,
-      rules: { ratings: policy.ratings, missing: 0, late: policy.late },
-    }) as CourseGradeCard;
-  const entry = (
-    cards: Record<string, CourseGradeCard>,
-    letter = false,
-  ): ReleaseEntry =>
+  const entry = (letters: Record<string, string> | null): ReleaseEntry =>
     ({
       open: true,
-      openedAt: "2026-10-17T12:00:00.000Z",
-      release: { kind: "release", settings: settings(letter), cards, held: {} },
+      openedAt: "2026-12-12T12:00:00.000Z",
+      release: letters === null ? null : { policy: {}, letters },
     }) as unknown as ReleaseEntry;
-  const update = (student: string, at: string, value: CourseGradeCard) => ({
-    student,
-    openedAt: at,
-    update: { kind: "update", settings: settings(false), card: value },
-  });
-  const page = (updates: unknown[] = []) =>
-    ({ updates }) as unknown as Pick<CourseGradesPage, "updates">;
 
-  test("a card shows held, its letter, or its average", () => {
-    expect(copyShows(card("held", null), settings(true))).toEqual({
-      kind: "held",
-    });
-    expect(copyShows(card("released", 2.84, "B"), settings(true))).toEqual({
-      kind: "letter",
-      letter: "B",
-      includeOverrides: true,
-    });
-    expect(copyShows(card("released", 2.63), settings(false))).toEqual({
-      kind: "average",
-      average: 2.63,
-    });
+  test("each student reads their released letter, and a student left out has none", () => {
+    const letters = lettersShown(entry({ ana: "A+", ben: "B" }));
+    expect(letters.get("ana")).toBe("A+");
+    expect(letters.has("cy")).toBe(false);
+    expect(lettersShown(entry(null)).size).toBe(0);
   });
 
-  test("each student's copy is their update when at least as new as the release", () => {
-    const release = entry({
-      amina: card("released", 2.63),
-      jonas: card("held", null),
-      rin: card("released", 2.41),
-    });
-    const copies = copiesShown(
-      page([
-        update("rin", "2026-10-10T12:00:00.000Z", card("released", 9)),
-        update("jonas", "2026-10-17T12:00:00.000Z", card("released", 2.39)),
-        update("amina", "2026-10-20T12:00:00.000Z", card("released", 2.68)),
-        update("amina", "2026-10-18T12:00:00.000Z", card("released", 2.5)),
-      ]),
-      release,
-    );
-    expect(copies.get("amina")).toEqual({ kind: "average", average: 2.68 });
-    expect(copies.get("jonas")).toEqual({ kind: "average", average: 2.39 });
-    expect(copies.get("rin")).toEqual({ kind: "average", average: 2.41 });
-    expect(copies.has("noor")).toBe(false);
-    expect(
-      copiesShown(page(), {
-        ...release,
-        release: null,
-      } as unknown as ReleaseEntry).size,
-    ).toBe(0);
+  test("a released letter differs from today's grade, overrides included", () => {
+    const today = grade("rin", 2.84, { policyGrade: "C", grade: "B" });
+    expect(letterDiffers("B", today)).toBe(false);
+    expect(letterDiffers("C", today)).toBe(true);
+    expect(letterDiffers(null, today)).toBe(true);
+    expect(letterDiffers(null, { ...today, grade: null })).toBe(false);
   });
 
-  test("a copy differs by letter, by average, or once a held student is no longer held", () => {
-    const today = grade("rin", 2.84, {
-      lineGrade: "C",
-      policyGrade: "C",
-      grade: "B",
-    });
-    const letter = (includeOverrides: boolean) =>
-      copyShows(card("released", 2.84, "C"), settings(true, includeOverrides));
-    expect(copyDiffers(letter(false), today, policy)).toBe(false);
-    expect(copyDiffers(letter(true), today, policy)).toBe(true);
-    const average = copyShows(card("released", 2.63), settings(false));
-    expect(copyDiffers(average, today, policy)).toBe(true);
-    expect(copyDiffers(average, { ...today, average: 2.63 }, policy)).toBe(
-      false,
-    );
-    const held = copyShows(card("held", null), settings(false));
-    const below = grade("jonas", 1.5, { policyGrade: "F", grade: "F" });
-    expect(copyDiffers(held, below, policy)).toBe(false);
-    expect(copyDiffers(held, today, policy)).toBe(true);
-  });
-
-  test("the Compared column and the headline read the copies", () => {
-    const copies = copiesShown(
-      page(),
-      entry({
-        ana: card("released", 2.63),
-        ben: card("held", null),
-        cy: card("released", 3),
-      }),
-    );
-    expect(showCopy(copies.get("ana")!, policy, "letters")).toBe("2.63");
-    expect(showCopy(copies.get("ben")!, policy, "letters")).toBe("Held");
-    expect(
-      showCopy(
-        { kind: "letter", letter: "B", includeOverrides: true },
-        policy,
-        "gpa",
-      ),
-    ).toBe("4.0");
+  test("the Compared column and the headline read the released letters", () => {
+    expect(showReleased("B", policy, "gpa")).toBe("4.0");
+    expect(showReleased("A+", policy, "letters")).toBe("A+");
+    expect(showReleased(null, policy, "letters")).toBe("–");
+    const letters = lettersShown(entry({ ana: "C", ben: "F", cy: "B" }));
     const grades = [
       grade("ana", 2.84, { policyGrade: "B", grade: "B" }),
       grade("ben", 1.5, { policyGrade: "F", grade: "F" }),
       grade("cy", 3, { policyGrade: "B", grade: "B" }),
       grade("dana", 3.5, { policyGrade: "A", grade: "A" }),
     ];
-    expect(differingStudents(grades, policy, { grades: [], copies })).toEqual(
-      new Set(["ana"]),
+    expect(differingStudents(grades, { grades: [], letters })).toEqual(
+      new Set(["ana", "dana"]),
     );
   });
 });

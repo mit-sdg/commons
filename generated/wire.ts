@@ -596,6 +596,15 @@ export type CommonsWire = {
     };
     error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" | "INVALID_POLICY" | "POLICY_NAME_REQUIRED" | "POLICY_NAME_TAKEN" };
   };
+  "/course-grades/hide": {
+    input: {
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["_getUser"]>[0], ["session"]>>;
+    };
+    output: {
+      "hidden": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["close"]>[0], ["edition"]>>;
+    };
+    error: { error: AppWideError | "ALREADY_CLOSED" | "EDITION_NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "NOT_RELEASED" };
+  };
   "/course-grades/mark-final": {
     input: {
       "policy": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Policymaking"]["markFinal"]>[0], ["policy"]>>;
@@ -607,13 +616,22 @@ export type CommonsWire = {
     };
     error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" | "POLICY_NOT_FOUND" };
   };
+  "/course-grades/mine": {
+    input: {
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["_getUser"]>[0], ["session"]>>;
+    };
+    output: {
+      "grade": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["ownFinalGrade"]["fn"]>>, []>>;
+    };
+    error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" };
+  };
   "/course-grades/override": {
     input: {
       "policy": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Policymaking"]["_policy"]>[0], ["policy"]>>;
       "reason": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["reason"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["_getUser"]>[0], ["session"]>>;
       "student": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Rostering"]["_isActiveStudent"]>[0], ["user"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["subject"]>]>>;
-      "value": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["value"]>>;
+      "value": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["overrideValueAllowed"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["value"]>]>>;
     };
     output: {
       "reason": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["reason"]>>;
@@ -621,7 +639,7 @@ export type CommonsWire = {
       "student": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["subject"]>>;
       "value": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["value"]>>;
     };
-    error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" | "NOT_FOUND" | "OVERRIDE_REASON_REQUIRED" | "OVERRIDE_VALUE_REQUIRED" | "POLICY_NOT_FOUND" };
+    error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" | "INVALID_OVERRIDE" | "NOT_FOUND" | "OVERRIDE_REASON_REQUIRED" | "OVERRIDE_VALUE_REQUIRED" | "POLICY_NOT_FOUND" };
   };
   "/course-grades/policy": {
     input: {
@@ -659,24 +677,30 @@ export type CommonsWire = {
         "releases": ({
           "authorName": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Profiling"]["_getProfileFields"]>>>, ["displayName"]>> | null;
           "closedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["closedAt"]>>;
-          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_edition"]>[0], ["edition"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradeSnapshotting"]["_snapshot"]>[0], ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["edition"]>]>>;
+          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_edition"]>[0], ["edition"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["edition"]>]>>;
           "open": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["open"]>>;
-          "openedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["openedAt"]>>;
-          "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releaseSummary"]["fn"]>>, []>>;
+          "openedAt": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["releaseKey"]["fn"]>[0], ["at"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["openedAt"]>]>>;
+          "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releasedGrades"]["fn"]>>, []>>;
         })[];
         "sections": {
           "name": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Rostering"]["_getSections"]>>>, ["name"]>>;
           "section": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Rostering"]["_getSections"]>>>, ["section"]>>;
         }[];
-        "updates": {
-          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradeSnapshotting"]["_snapshot"]>[0], ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["edition"]>]>>;
-          "openedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["openedAt"]>>;
-          "student": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["material"]>>;
-          "update": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releaseSummary"]["fn"]>>, []>>;
-        }[];
       } | null;
     };
     error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" };
+  };
+  "/course-grades/release": {
+    input: {
+      "letters": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["sameLetters"]["fn"]>[0], ["letters"]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["_getUser"]>[0], ["session"]>>;
+    };
+    output: {
+      "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["publish"]>>, ["edition"]>>;
+    } | {
+      "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["publish"]>>, ["edition"]>>;
+    };
+    error: { error: AppWideError | "ALREADY_CLOSED" | "EDITION_NOT_FOUND" | "FORBIDDEN" | "GRADES_CHANGED" | "INVALID_INPUT" | "MATERIAL_ALREADY_SHARED" | "NO_FINAL_POLICY" | "SNAPSHOT_EXISTS" };
   };
   "/course-grades/remove": {
     input: {
@@ -5924,6 +5948,13 @@ export type CommonsWireHttp = {
     };
     error: { error: HttpAppWideError | "CONFLICT" | "FORBIDDEN" | "INVALID_REQUEST" };
   };
+  "/course-grades/hide": {
+    input: Record<string, never>;
+    output: {
+      "hidden": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["close"]>[0], ["edition"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "FORBIDDEN" | "INVALID_REQUEST" | "NOT_FOUND" };
+  };
   "/course-grades/mark-final": {
     input: {
       "policy": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Policymaking"]["markFinal"]>[0], ["policy"]>>;
@@ -5934,12 +5965,19 @@ export type CommonsWireHttp = {
     };
     error: { error: HttpAppWideError | "FORBIDDEN" | "INVALID_REQUEST" | "NOT_FOUND" };
   };
+  "/course-grades/mine": {
+    input: Record<string, never>;
+    output: {
+      "grade": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["ownFinalGrade"]["fn"]>>, []>>;
+    };
+    error: { error: HttpAppWideError | "FORBIDDEN" | "INVALID_REQUEST" };
+  };
   "/course-grades/override": {
     input: {
       "policy": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Policymaking"]["_policy"]>[0], ["policy"]>>;
       "reason": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["reason"]>>;
       "student": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Rostering"]["_isActiveStudent"]>[0], ["user"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["subject"]>]>>;
-      "value": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["value"]>>;
+      "value": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["overrideValueAllowed"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["value"]>]>>;
     };
     output: {
       "reason": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Overriding"]["set"]>[0], ["reason"]>>;
@@ -5982,24 +6020,29 @@ export type CommonsWireHttp = {
         "releases": ({
           "authorName": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Profiling"]["_getProfileFields"]>>>, ["displayName"]>> | null;
           "closedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["closedAt"]>>;
-          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_edition"]>[0], ["edition"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradeSnapshotting"]["_snapshot"]>[0], ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["edition"]>]>>;
+          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_edition"]>[0], ["edition"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["edition"]>]>>;
           "open": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["open"]>>;
-          "openedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["openedAt"]>>;
-          "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releaseSummary"]["fn"]>>, []>>;
+          "openedAt": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["releaseKey"]["fn"]>[0], ["at"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_editionsFor"]>>>, ["openedAt"]>]>>;
+          "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releasedGrades"]["fn"]>>, []>>;
         })[];
         "sections": {
           "name": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Rostering"]["_getSections"]>>>, ["name"]>>;
           "section": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Rostering"]["_getSections"]>>>, ["section"]>>;
         }[];
-        "updates": {
-          "edition": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["CourseGradeSnapshotting"]["_snapshot"]>[0], ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["edition"]>]>>;
-          "openedAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["openedAt"]>>;
-          "student": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["_openEditions"]>>>, ["material"]>>;
-          "update": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["releaseSummary"]["fn"]>>, []>>;
-        }[];
       } | null;
     };
     error: { error: HttpAppWideError | "FORBIDDEN" | "INVALID_REQUEST" };
+  };
+  "/course-grades/release": {
+    input: {
+      "letters": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["sameLetters"]["fn"]>[0], ["letters"]>>;
+    };
+    output: {
+      "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["publish"]>>, ["edition"]>>;
+    } | {
+      "release": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CourseGradePublishing"]["publish"]>>, ["edition"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "FORBIDDEN" | "INVALID_REQUEST" | "NOT_FOUND" };
   };
   "/course-grades/remove": {
     input: {

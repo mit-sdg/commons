@@ -106,7 +106,7 @@ export function OverrideBox({
           aria-label="Reason"
           placeholder="Reason, required"
           required
-          className="h-8 min-w-0 flex-[1_1_14rem] bg-card"
+          className="h-8 min-w-0 flex-[1_1_10rem] bg-card"
           value={reason}
           disabled={locked || busy}
           onChange={(event) => setReason(event.target.value)}
