@@ -164,6 +164,7 @@ export function OpenedStudent({
                       </Cell>
                     ))}
                   {word && <Word>{word}</Word>}
+                  {work?.newAttempt && <Word>new attempt</Word>}
                 </>
               );
             } else {
@@ -214,7 +215,7 @@ export function OpenedStudent({
                   result.dropped && "opacity-50",
                 )}
               >
-                <span className="truncate text-muted-foreground">{label}</span>
+                <span className="text-muted-foreground">{label}</span>
                 <span className="col-span-2 row-start-2 flex flex-wrap items-end gap-1 sm:col-span-1 sm:row-start-auto">
                   {cells}
                   {result.dropped && <Word>dropped</Word>}

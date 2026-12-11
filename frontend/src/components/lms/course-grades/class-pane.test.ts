@@ -18,7 +18,9 @@ import {
   differingStudents,
   groupShare,
   headline,
+  howLate,
   isFiltered,
+  lateDayOffer,
   leftOut,
   matchesFilters,
   movedPolicyGrade,
@@ -32,7 +34,9 @@ import {
   showLetter,
   stackDots,
   stripRange,
+  toSettle,
   withDividers,
+  withoutHidden,
 } from "./class-helpers";
 
 const EMPTY: CourseGradeInputs = {
@@ -212,6 +216,268 @@ describe("filters", () => {
       "Fewer than 70% of lectures, grade at most B",
     );
     expect(reasonOf(ben)).toBe("Illness in November");
+  });
+});
+
+describe("late work", () => {
+  const HOUR = 3_600_000;
+  test("how late rounds up at the smallest unit shown", () => {
+    expect(howLate(1)).toBe("1 minute late");
+    expect(howLate(12 * 60_000)).toBe("12 minutes late");
+    expect(howLate(HOUR)).toBe("1 hour late");
+    expect(howLate(HOUR + 1)).toBe("2 hours late");
+    expect(howLate(24 * HOUR)).toBe("1 day late");
+    expect(howLate(25.5 * HOUR)).toBe("1 day 2 hours late");
+    expect(howLate(72 * HOUR)).toBe("3 days late");
+  });
+
+  test("late days are offered when the limit and the balance cover the total", () => {
+    const terms = { perItemLimit: 5, remaining: 3 };
+    expect(lateDayOffer({ standing: null, needed: 2 }, terms)).toEqual({
+      use: "Use 2 late days",
+      total: 2,
+    });
+    expect(lateDayOffer({ standing: 0, needed: 1 }, terms)).toEqual({
+      use: "Use 1 late day",
+      total: 1,
+    });
+    expect(lateDayOffer({ standing: 1, needed: 2 }, terms)).toEqual({
+      use: "Use 1 more late day",
+      total: 2,
+    });
+    expect(
+      lateDayOffer({ standing: 1, needed: 2 }, { ...terms, remaining: 1 }),
+    ).toEqual({ use: "Use 1 more late day", total: 2 });
+  });
+
+  test("days the balance or the limit can't cover are named, not offered", () => {
+    expect(
+      lateDayOffer(
+        { standing: null, needed: 3 },
+        { perItemLimit: 5, remaining: 1 },
+      ),
+    ).toEqual({ needs: "Needs 3 late days" });
+    expect(
+      lateDayOffer(
+        { standing: 1, needed: 3 },
+        { perItemLimit: 5, remaining: 1 },
+      ),
+    ).toEqual({ needs: "Needs 2 more late days" });
+    expect(
+      lateDayOffer(
+        { standing: null, needed: 3 },
+        { perItemLimit: 2, remaining: 9 },
+      ),
+    ).toEqual({ needs: "Needs 3 late days, at most 2 per assignment" });
+  });
+});
+
+describe("left to settle", () => {
+  const inputs: CourseGradeInputs = {
+    ...EMPTY,
+    assignments: [
+      {
+        assignment: "p2",
+        title: "Prep 2",
+        kind: "PREP",
+        dueAt: "2026-09-20T04:00:00.000Z",
+        acceptsSubmissions: true,
+      },
+      {
+        assignment: "p1",
+        title: "Prep 1",
+        kind: "PREP",
+        dueAt: "2026-09-10T04:00:00.000Z",
+        acceptsSubmissions: true,
+      },
+      {
+        assignment: "fp",
+        title: "Final project",
+        kind: "FINAL_PROJECT",
+        dueAt: "2026-09-30T04:00:00.000Z",
+        acceptsSubmissions: true,
+        submittedBy: "SECTION",
+      },
+    ],
+    students: [
+      { user: "ben", section: "s1", email: "", name: "Ben Ortiz" },
+      { user: "ana", section: "s1", email: "", name: "Ana Ruiz" },
+      { user: "leo", section: null, email: "", name: "Leo Marsh" },
+    ],
+    attempts: [
+      {
+        assignment: "p2",
+        submitter: "leo",
+        submission: "leo-p2-1",
+        number: 1,
+        submittedAt: "2026-09-19T04:00:00.000Z",
+        status: "SUBMITTED",
+      },
+      {
+        assignment: "p2",
+        submitter: "leo",
+        submission: "leo-p2-2",
+        number: 2,
+        submittedAt: "2026-09-20T09:00:00.000Z",
+        status: "SUBMITTED",
+      },
+      {
+        assignment: "fp",
+        submitter: "s1",
+        submission: "s1-fp-1",
+        number: 1,
+        submittedAt: "2026-09-29T04:00:00.000Z",
+        status: "SUBMITTED",
+      },
+    ],
+  };
+  const lateness = {
+    submittedAt: "2026-09-20T09:00:00.000Z",
+    lateMs: 5 * 3_600_000,
+    days: { standing: null, needed: 1 },
+  };
+  const work = (
+    statuses: Record<string, string>,
+    counted = true,
+    newAttempt: string | null = null,
+  ) =>
+    Object.fromEntries(
+      Object.entries(statuses).map(([assignment, status]) => [
+        assignment,
+        {
+          assignment,
+          status,
+          counted,
+          lateness:
+            status === "late" || status === "lateRated" ? lateness : null,
+          newAttempt,
+        },
+      ]),
+    ) as never;
+  const grades = [
+    grade("ben", 2, {
+      work: work({ p1: "ungraded", p2: "lateRated", fp: "ungraded" }),
+    }),
+    grade("ana", 2, {
+      work: work({ p1: "draft", p2: "ungraded", fp: "ungraded" }),
+    }),
+    grade("leo", 2, {
+      work: work({ p1: "rated", p2: "late", fp: "ungraded" }),
+    }),
+    grade("cy", 2, { work: work({ p1: "missing", p2: "missing" }) }),
+  ];
+  const lines = toSettle(grades, inputs, (section) =>
+    section === "s1" ? "Tidepool" : null,
+  );
+  const said = (from: typeof lines) =>
+    from.map((line) => [
+      line.title,
+      line.names.map(
+        (name) =>
+          `${name.name}${name.lateness ? " late" : ""}${name.draft ? " draft" : ""}`,
+      ),
+    ]);
+
+  test("lists late work that counts as Missing, then handed-in work without a released grade, by assignment in due order", () => {
+    expect(said(lines)).toEqual([
+      ["Prep 1", ["Ana Ruiz draft", "Ben Ortiz"]],
+      ["Prep 2", ["Leo Marsh late", "Ana Ruiz"]],
+      ["Final project", ["Leo Marsh", "Tidepool"]],
+    ]);
+  });
+
+  test("a team is named once and acted on through a member, and each name carries its handed-in attempt", () => {
+    const team = lines[2]!.names[1]!;
+    expect(team).toMatchObject({
+      student: null,
+      through: "ben",
+      submission: "s1-fp-1",
+    });
+    expect(lines[1]!.names[0]).toMatchObject({
+      student: "leo",
+      through: "leo",
+      submission: "leo-p2-2",
+      lateness,
+    });
+    expect(lines[0]!.names[1]!.submission).toBeNull();
+  });
+
+  test("a newer attempt after a graded one is listed, late or not", () => {
+    const waiting = toSettle(
+      [
+        grade("ben", 2, { work: work({ p1: "rated" }, true, "ungraded") }),
+        grade("leo", 2, { work: work({ p1: "late" }, true, "draft") }),
+        grade("ana", 2, { work: work({ p1: "rated" }) }),
+      ],
+      inputs,
+      () => null,
+    );
+    expect(
+      waiting[0]!.names.map((name) => [
+        name.name,
+        name.lateness !== null,
+        name.newAttempt,
+        name.draft,
+      ]),
+    ).toEqual([
+      ["Leo Marsh", true, true, false],
+      ["Ben Ortiz", false, true, false],
+    ]);
+    expect(withoutHidden(waiting, new Set())).toMatchObject({
+      late: 1,
+      notGraded: 0,
+      newAttempts: 1,
+    });
+  });
+
+  test("names are ordered late, then not graded, then new attempts", () => {
+    const mixed = toSettle(
+      [
+        grade("ana", 2, { work: work({ p1: "rated" }, true, "ungraded") }),
+        grade("ben", 2, { work: work({ p1: "ungraded" }) }),
+        grade("leo", 2, { work: work({ p1: "late" }) }),
+      ],
+      inputs,
+      () => null,
+    );
+    expect(mixed[0]!.names.map((name) => name.name)).toEqual([
+      "Leo Marsh",
+      "Ben Ortiz",
+      "Ana Ruiz",
+    ]);
+  });
+
+  test("leaves out work no row of the policy reads", () => {
+    expect(
+      toSettle(
+        [
+          grade("ben", 2, {
+            work: work({ p1: "ungraded", p2: "late" }, false),
+          }),
+        ],
+        inputs,
+        () => null,
+      ),
+    ).toEqual([]);
+  });
+
+  test("a hidden student leaves every line, and a team can't be hidden", () => {
+    const shown = withoutHidden(lines, new Set(["ana", "leo", "s1"]));
+    expect(said(shown.lines)).toEqual([
+      ["Prep 1", ["Ben Ortiz"]],
+      ["Final project", ["Tidepool"]],
+    ]);
+    expect(shown).toMatchObject({
+      late: 0,
+      notGraded: 2,
+      newAttempts: 0,
+      hidden: 2,
+    });
+    expect(withoutHidden(lines, new Set())).toMatchObject({
+      late: 1,
+      notGraded: 5,
+      hidden: 0,
+    });
   });
 });
 

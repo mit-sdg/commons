@@ -6,11 +6,12 @@
  */
 import {
   type Attempt,
+  earlierReleased,
   effectiveDue,
   handedInAttempt,
-  handedInLate,
   sectionDueOverride,
   selectAttemptAssessment,
+  studentDue,
   submitterFor,
 } from "./coursework.ts";
 import { lectureAttendance } from "./lectures.ts";
@@ -62,6 +63,8 @@ export interface CoursePolicy {
   ratings: Record<RatingName, number>;
   missing: number;
   late: "missing" | "graded";
+  /** Work handed in up to this many minutes late counts as on time; absent reads as 0. */
+  graceMinutes?: number;
   /** Per assignment, the weight of each skill by standard; a skill not listed weighs 1. */
   skillWeights: Record<string, Record<string, number>>;
   groups: PolicyGroup[];
@@ -178,6 +181,20 @@ export type WorkStatus =
 
 const COUNTED = new Set<WorkStatus>(["rated", "lateRated", "missing", "late"]);
 
+/** How late a piece of work was handed in, and the late days on it. */
+export interface Lateness {
+  submittedAt: string | Date;
+  /** Past the student's due date before late days, in milliseconds. */
+  lateMs: number;
+  /**
+   * On an assignment submitted by each student: the late days standing on it,
+   * null when no use stands, and the total that covers the lateness with the
+   * grace. Null on an assignment submitted by each section, where no late
+   * days count.
+   */
+  days: { standing: number | null; needed: number } | null;
+}
+
 export interface WorkResult {
   assignment: string;
   status: WorkStatus;
@@ -186,6 +203,13 @@ export interface WorkResult {
   /** Ratings by standard from a released assessment. */
   skills: Record<string, RatingName>;
   points: { score: number; outOf: number } | null;
+  /** Set when the status is `late` or `lateRated`. */
+  lateness: Lateness | null;
+  /**
+   * Set when an earlier attempt's released grade counts: whether the newest
+   * attempt has no grade or a draft.
+   */
+  newAttempt: "ungraded" | "draft" | null;
   /** Whether a row of the policy reads this assignment, by itself or through a skill. */
   counted: boolean;
 }
@@ -234,6 +258,8 @@ export function round2(value: number): number {
   return text.includes("e") ? Math.round(value * 100) / 100 : Math.round(Number(`${text}e2`)) / 100;
 }
 const time = (value: string | Date) => new Date(value).getTime();
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
 
 function ratingRange(policy: CoursePolicy) {
   const values = RATING_NAMES.map((name) => policy.ratings[name]);
@@ -263,7 +289,16 @@ function workFor(
     value: number | null = null,
     skills: Record<string, RatingName> = {},
     points: WorkResult["points"] = null,
-  ) => ({ assignment: assignment.assignment, status, value, skills, points });
+    lateness: Lateness | null = null,
+  ): Omit<WorkResult, "counted"> => ({
+    assignment: assignment.assignment,
+    status,
+    value,
+    skills,
+    points,
+    lateness,
+    newAttempt: null,
+  });
   const release = index.releases.get(`${assignment.assignment}:${student}`);
   if (!release) return result("notAssigned");
   if (time(assignment.dueAt) > dueBy.getTime()) return result("notDue");
@@ -273,46 +308,72 @@ function workFor(
   const records = index.assessments.get(`${assignment.assignment}:${submitter}`) ?? [];
   const { record } = selectAttemptAssessment(records, handedIn);
   if (record?.status === "EXCUSED") return result("excused");
-  const lateDays = index.uses.get(`${assignment.assignment}:${student}`) ?? 0;
+  const standing = index.uses.get(`${assignment.assignment}:${student}`) ?? null;
   const due = {
     dueAt: assignment.dueAt,
     dueOverride: release.dueOverride,
-    lateDays,
+    lateDays: standing ?? 0,
     unitHours: inputs.unitHours,
     submittedBy: assignment.submittedBy ?? null,
   };
   if (!handedIn) {
     return effectiveDue(due) < at.getTime() ? result("missing", policy.missing) : result("notDue");
   }
-  if (!record) return result("ungraded");
-  if (record.status !== "RELEASED") return result("draft");
-  const late = handedInLate({ submittedAt: handedIn.submittedAt, ...due });
-  if (late && policy.late === "missing") return result("late", policy.missing);
-  const status: WorkStatus = late ? "lateRated" : "rated";
-  if (record.method === "POINTS") {
-    const outOf = record.criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0);
-    const score = record.judgments.reduce((sum, judgment) => sum + (judgment.score ?? 0), 0);
-    if (outOf <= 0) return result("notAssessed");
-    const { low, high } = ratingRange(policy);
-    return result(status, low + (score / outOf) * (high - low), {}, { score, outOf });
+  function ratedWork(counted: AttemptInput, record: AssessmentInput): Omit<WorkResult, "counted"> {
+    const graceMs = (policy.graceMinutes ?? 0) * MINUTE;
+    const late = time(counted.submittedAt) > effectiveDue(due) + graceMs;
+    const lateMs = time(counted.submittedAt) - studentDue(due.dueAt, due.dueOverride);
+    const dayMs = inputs.unitHours * HOUR;
+    const lateness: Lateness | null = late
+      ? {
+          submittedAt: counted.submittedAt,
+          lateMs,
+          days:
+            due.submittedBy === "SECTION" || dayMs <= 0
+              ? null
+              : { standing, needed: Math.ceil((lateMs - graceMs) / dayMs) },
+        }
+      : null;
+    if (late && policy.late === "missing") {
+      return result("late", policy.missing, {}, null, lateness);
+    }
+    const status: WorkStatus = late ? "lateRated" : "rated";
+    if (record.method === "POINTS") {
+      const outOf = record.criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0);
+      const score = record.judgments.reduce((sum, judgment) => sum + (judgment.score ?? 0), 0);
+      if (outOf <= 0) return result("notAssessed");
+      const { low, high } = ratingRange(policy);
+      return result(status, low + (score / outOf) * (high - low), {}, { score, outOf }, lateness);
+    }
+    const standardOf = new Map(
+      record.criteria.map((criterion) => [criterion.criterion, criterion.standard]),
+    );
+    const weights = policy.skillWeights[assignment.assignment] ?? {};
+    const skills: Record<string, RatingName> = {};
+    let sum = 0;
+    let weight = 0;
+    for (const judgment of record.judgments) {
+      const rating = judgment.rating as RatingName | null;
+      if (rating === null || !RATING_NAMES.includes(rating)) continue;
+      const standard = standardOf.get(judgment.criterion) ?? "";
+      skills[standard] = rating;
+      const w = weights[standard] ?? 1;
+      sum += w * policy.ratings[rating];
+      weight += w;
+    }
+    return weight > 0
+      ? result(status, sum / weight, skills, null, lateness)
+      : result("notAssessed");
   }
-  const standardOf = new Map(
-    record.criteria.map((criterion) => [criterion.criterion, criterion.standard]),
-  );
-  const weights = policy.skillWeights[assignment.assignment] ?? {};
-  const skills: Record<string, RatingName> = {};
-  let sum = 0;
-  let weight = 0;
-  for (const judgment of record.judgments) {
-    const rating = judgment.rating as RatingName | null;
-    if (rating === null || !RATING_NAMES.includes(rating)) continue;
-    const standard = standardOf.get(judgment.criterion) ?? "";
-    skills[standard] = rating;
-    const w = weights[standard] ?? 1;
-    sum += w * policy.ratings[rating];
-    weight += w;
+  const newest = record ? "draft" : "ungraded";
+  if (record?.status !== "RELEASED") {
+    // An earlier attempt's released grade counts until the newest has one, lateness with it.
+    const earlier = earlierReleased(attempts, records, handedIn);
+    return earlier
+      ? { ...ratedWork(earlier.attempt, earlier.record), newAttempt: newest }
+      : result(newest);
   }
-  return weight > 0 ? result(status, sum / weight, skills) : result("notAssessed");
+  return ratedWork(handedIn, record);
 }
 
 interface Lectures {
@@ -1109,6 +1170,8 @@ export function policyIsWellFormed({ specification }: { specification: CoursePol
   if (spec === null || typeof spec !== "object") return false;
   if (!spec.ratings || !RATING_NAMES.every((name) => finite(spec.ratings[name]))) return false;
   if (!finite(spec.missing) || !["missing", "graded"].includes(spec.late)) return false;
+  if (spec.graceMinutes !== undefined && !(finite(spec.graceMinutes) && spec.graceMinutes >= 0))
+    return false;
   if (!["letters", "plusMinus"].includes(spec.gradeSet)) return false;
   if (
     !spec.lines ||

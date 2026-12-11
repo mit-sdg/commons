@@ -145,6 +145,15 @@ describe("differsIn", () => {
     ]);
   });
 
+  test("a grace period that differs is named under Late work, once", () => {
+    const right = base();
+    right.graceMinutes = 60;
+    expect(differsIn(base(), right)).toEqual(["Late work"]);
+    right.late = "graded";
+    expect(differsIn(base(), right)).toEqual(["Late work"]);
+    expect(differsIn(base(), { ...base(), graceMinutes: 0 })).toEqual([]);
+  });
+
   test("names a group only one policy has", () => {
     const right = base();
     right.groups.push({

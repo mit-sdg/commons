@@ -22,6 +22,7 @@ import {
   AssignmentSkills,
 } from "@/components/lms/assignment-reading";
 import { EarlierSubmissionsBar } from "@/components/lms/earlier-submissions-bar";
+import { FullPointsButton } from "@/components/lms/full-points-button";
 import { AssessmentInput } from "@/components/lms/grade-input";
 import { GradeSetup } from "@/components/lms/grade-setup";
 import { GradesTab, type GradesView } from "@/components/lms/grades/tab";
@@ -65,7 +66,12 @@ import {
   learnerMatchesGraderFilter,
 } from "@/lib/delegation-filter";
 import { count, dueTime, fromZonedInput, toZonedInput } from "@/lib/format";
-import { analyzeGrades, learnerState } from "@/lib/grade-analysis";
+import { ungradedWork } from "@/lib/full-points";
+import {
+  analyzeGrades,
+  learnerState,
+  newAttemptWaits,
+} from "@/lib/grade-analysis";
 import type { Assessment, GradingSetup } from "@/lib/grading";
 import {
   loadDelegationForItem,
@@ -126,10 +132,10 @@ function teamReleaseSaid(
       const own = grades.filter((grade) => String(grade.learner) === id);
       return (
         own.some((grade) => grade.status === "DRAFT") &&
-        learnerState(
+        newAttemptWaits(
           submissions.filter((attempt) => String(attempt.submitter) === id),
           own,
-        )?.state === "new-attempt"
+        )
       );
     })
     .map((row) => row.displayName ?? String(row.assignee));
@@ -1288,6 +1294,17 @@ function StaffAssignmentDetailPageContent({
                           Draft grades differ on {listed.format(differingRows)}
                         </p>
                       ) : null}
+                      {currentSetup && !gradingDataUnavailable && (
+                        <FullPointsButton
+                          item={assignment}
+                          setup={currentSetup}
+                          work={ungradedWork(rows, submissions, itemGrades)}
+                          onDone={() => {
+                            gradingSetup.refetch();
+                            refreshGrades();
+                          }}
+                        />
+                      )}
                       <ConfirmAction
                         title="Release all complete assessment drafts for this assignment?"
                         description={
@@ -1409,21 +1426,17 @@ function StaffAssignmentDetailPageContent({
                               grade.learner === learnerId &&
                               grade.item === assignment,
                           );
+                          const standing = learnerState(
+                            attempts,
+                            learnerGrades,
+                          );
                           const newAttemptNeedsReview =
-                            learnerState(attempts, learnerGrades)?.state ===
-                            "new-attempt";
-                          const visibleAssessment =
-                            selectExportAssessment(learnerGrades, latest)
-                              .record ??
-                            (byTeam && newAttemptNeedsReview
-                              ? learnerGrades
-                                  .filter((grade) => grade.attempt !== null)
-                                  .sort(
-                                    (left, right) =>
-                                      (right.attempt ?? 0) -
-                                      (left.attempt ?? 0),
-                                  )[0]
-                              : undefined);
+                            standing?.newAttempt === true;
+                          // While a new attempt waits, the row shows the attempt that stands.
+                          const visibleAssessment = newAttemptNeedsReview
+                            ? standing?.assessment
+                            : selectExportAssessment(learnerGrades, latest)
+                                .record;
                           const lateDays = byTeam
                             ? 0
                             : (lateMap.get(learnerId) ?? 0);

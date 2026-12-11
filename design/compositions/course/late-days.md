@@ -16,14 +16,16 @@ An active student uses [Course.lateDays.Apply](reaction:Course.lateDays.Apply) t
 for the learner or a caller holding `student-records`. Requests naming a non-student, and unauthorized
 requests for someone else's balance, are hidden as `NOT_FOUND`.
 
-[Course.lateDays.StaffChange](reaction:Course.lateDays.StaffChange) lets callers holding `student-records` replace another active
+[Course.lateDays.StaffApply](reaction:Course.lateDays.StaffApply) lets callers holding `student-records` spend an active
+student's days on an assignment released to that student, when no use stands there yet.
+[Course.lateDays.StaffChange](reaction:Course.lateDays.StaffChange) lets the same callers replace another active
 student's standing use. [Course.lateDays.StaffCancel](reaction:Course.lateDays.StaffCancel) lets the same callers cancel another active
 student's standing use. [Course.lateDays.ForAssignment](reaction:Course.lateDays.ForAssignment) gives them
 [the current uses on one assignment](former:Course.lateDays.theLateDayUsesOn). Every staff path here enforces the one
 `student-records` capability; general policy reads return `FORBIDDEN` when it is
 missing.
 
-Banking owns balance and per-item limits but treats an assignment as opaque. The application permits applying or changing days only for a published assignment released to the learner and submitted by each student; a student may cancel a standing use on any assignment, including one archived since or one submitted by each section. On an assignment submitted by each section, a student's apply or change and a staff change answer `CONFLICT` and write nothing, because a section's attempt has no one student whose balance pays for it. Lateness on such an assignment counts no late days, including days that stood before staff switched it to section submission. Days may be applied, changed, or canceled at any time, before or after the due date. No backend computes an effective due date: the student's due date is their due override or the assignment's due date, and pages that show lateness add the standing use's days times the hours per day. The close date is a separate cutoff that late days don't move, and the submission gate reads it as set. A later archive prevents further changes but leaves use history in place.
+Banking owns balance and per-item limits but treats an assignment as opaque. A student may apply or change days only on a published assignment released to them and submitted by each student; a student may cancel a standing use on any assignment, including one archived since or one submitted by each section. Staff may apply or change a student's days on an archived assignment too, so late work is squared after the term's work has closed. On an assignment submitted by each section, a student's apply or change and a staff apply or change answer `CONFLICT` and write nothing, because a section's attempt has no one student whose balance pays for it. Lateness on such an assignment counts no late days, including days that stood before staff switched it to section submission. Days may be applied, changed, or canceled at any time, before or after the due date. No backend computes an effective due date: the student's due date is their due override or the assignment's due date, and pages that show lateness add the standing use's days times the hours per day. The close date is a separate cutoff that late days don't move, and the submission gate reads it as set. A later archive prevents a student's further changes but leaves use history in place.
 
 ```endpoints
 Course.lateDays.Apply at /late-days/apply
@@ -35,6 +37,7 @@ Course.lateDays.ForAssignment at /late-days/for-assignment
 Course.lateDays.Grant at /late-days/grant
 Course.lateDays.List at /late-days/list
 Course.lateDays.Policy at /late-days/policy
+Course.lateDays.StaffApply at /late-days/staff-apply
 Course.lateDays.StaffCancel at /late-days/staff-cancel
 Course.lateDays.StaffChange at /late-days/staff-change
 ```

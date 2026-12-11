@@ -92,6 +92,7 @@ export function RatingValues({ policy, saved, onChange, readOnly }: StepProps) {
         {number}
       </span>
     );
+  const grace = policy.graceMinutes ?? 0;
   const name = (dot: string, words: string) => (
     <span className="grid max-w-full justify-items-center gap-1 text-[0.7rem] text-muted-foreground">
       <span aria-hidden className={cn("size-2.5 rounded-full", dot)} />
@@ -102,8 +103,13 @@ export function RatingValues({ policy, saved, onChange, readOnly }: StepProps) {
     <PolicySection
       step={1}
       title="Ratings"
-      hint="Each rating counts as its number, and missing work counts as the Missing number. Excused work, drafts, and work not due yet are left out. Points assignments count their share of the range, so 8 of 10 counts as 3.4."
-      edited={changed(saved, policy, (p) => [p.ratings, p.missing, p.late])}
+      hint="Each rating counts as its number, and missing work counts as the Missing number. Excused work, drafts, and work not due yet are left out. Points assignments count their share of the range, so 8 of 10 counts as 3.4. Only Course grades and its download use the grace period."
+      edited={changed(saved, policy, (p) => [
+        p.ratings,
+        p.missing,
+        p.late,
+        p.graceMinutes ?? 0,
+      ])}
       editing={edit}
       onEditing={readOnly ? undefined : setEditing}
     >
@@ -124,6 +130,30 @@ export function RatingValues({ policy, saved, onChange, readOnly }: StepProps) {
           )}
         </Column>
       </div>
+      {edit ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          Grace period
+          <NumberField
+            label="Grace period, minutes"
+            value={grace}
+            onChange={(minutes) =>
+              onChange({
+                ...policy,
+                graceMinutes: minutes > 0 ? minutes : undefined,
+              })
+            }
+            readOnly={false}
+            className="w-14 text-center"
+          />
+          minutes
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {grace > 0
+            ? `Work up to ${grace} ${grace === 1 ? "minute" : "minutes"} late counts as on time`
+            : "No grace period"}
+        </p>
+      )}
       {edit ? (
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           Late work not covered by late days

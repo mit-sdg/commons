@@ -269,6 +269,52 @@ export const Balance = endpoint(
   { input: { required: ["session", "learner"] } },
 );
 
+export const StaffApply = endpoint(
+  "/late-days/staff-apply",
+  ({ session, learner, assignment, days, user, at, use }) =>
+    receive({ session, learner, assignment, days }).then(
+      where(
+        now(at),
+        activeUser({ session }).is({ user }),
+        mayManageStudentRecords({ user }),
+        isActiveStudent({ user: learner }),
+        Assigning._isAssigned({ assignment, assignee: learner }).is({ assigned: true }),
+        Assigning._getAssignments({}).is({ assignment, submittedBy: "STUDENT" }),
+      )
+        .then(Banking.apply({ learner, item: assignment, days, at }).responds({ use }))
+        .then(respond({ use }))
+        .named("success"),
+      where(
+        activeUser({ session }).is({ user }),
+        mayManageStudentRecords({ user }),
+        isActiveStudent({ user: learner }),
+        Assigning._isAssigned({ assignment, assignee: learner }).is({ assigned: true }),
+        Assigning._getAssignments({}).is({ assignment, submittedBy: "SECTION" }),
+      )
+        .then(respond({ error: "CONFLICT" }))
+        .named("section"),
+      where(
+        activeUser({ session }).is({ user }),
+        mayManageStudentRecords({ user }),
+        isActiveStudent({ user: learner }),
+        Assigning._isAssigned({ assignment, assignee: learner }).is({ assigned: false }),
+      )
+        .then(respond({ error: "NOT_FOUND" }))
+        .named("not-assigned"),
+      where(activeUser({ session }), isNotActiveStudent({ user: learner }))
+        .then(respond({ error: "NOT_FOUND" }))
+        .named("hidden"),
+      where(
+        activeUser({ session }).is({ user }),
+        mayNotManageStudentRecords({ user }),
+        isActiveStudent({ user: learner }),
+      )
+        .then(respond({ error: "NOT_FOUND" }))
+        .named("unauthorized"),
+    ),
+  { input: { required: ["session", "learner", "assignment", "days"] } },
+);
+
 export const StaffChange = endpoint(
   "/late-days/staff-change",
   ({ session, learner, assignment, days, user, use }) =>

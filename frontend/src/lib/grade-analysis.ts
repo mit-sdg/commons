@@ -21,7 +21,6 @@ export type LearnerState =
   | "complete"
   | "incomplete"
   | "not-started"
-  | "new-attempt"
   | "excused";
 
 export interface GradeAnalysisSource {
@@ -45,6 +44,8 @@ export interface LearnerResult {
   state: LearnerState;
   assessment: ItemAssessment | undefined;
   attempt: LearnerAttempt | undefined;
+  /** A newer attempt nobody has graded; `attempt` is the latest graded one. */
+  newAttempt: boolean;
   released: boolean;
   withoutFeedback: boolean;
 }
@@ -216,6 +217,9 @@ type Graded = Pick<
   "evidence" | "status" | "createdAt" | "updatedAt" | "judgments" | "criteria"
 >;
 
+const at = (assessment: Graded) =>
+  new Date(assessment.updatedAt ?? assessment.createdAt).getTime();
+
 function hasRatings(assessment: Graded): boolean {
   return assessment.judgments.length > 0 || assessment.status !== "DRAFT";
 }
@@ -239,6 +243,12 @@ function feedbackless(assessment: ItemAssessment): boolean {
   );
 }
 
+/**
+ * How a learner's work stands. The latest handed-in attempt stands for them
+ * once it has ratings. Until then the latest earlier handed-in attempt with
+ * ratings stands, and `newAttempt` says a newer one waits. An excused attempt
+ * between them ends the search.
+ */
 export function learnerState<T extends Graded>(
   attempts: readonly LearnerAttempt[],
   grades: readonly T[],
@@ -246,27 +256,46 @@ export function learnerState<T extends Graded>(
   state: LearnerState;
   attempt: LearnerAttempt | undefined;
   assessment: T | undefined;
+  newAttempt: boolean;
 } | null {
   const attempt = selectSubmissionAttempt(attempts);
   const assessment = selectExportAssessment(grades, attempt).record;
-  const found = { attempt, assessment };
+  const found = { attempt, assessment, newAttempt: false };
   if (assessment?.status === "EXCUSED") return { ...found, state: "excused" };
   if (attempt?.status !== "SUBMITTED") return null;
-  if (!assessment || !hasRatings(assessment)) {
-    const before = new Set(
-      attempts
-        .filter((earlier) => earlier.number < attempt.number)
-        .map((earlier) => String(earlier.submission)),
-    );
-    const earlier = grades.some(
-      (grade) =>
-        before.has(String(grade.evidence)) &&
-        grade.status !== "EXCUSED" &&
-        hasRatings(grade),
-    );
-    return { ...found, state: earlier ? "new-attempt" : "not-started" };
+  if (assessment && hasRatings(assessment))
+    return { ...found, state: rated(assessment) ? "complete" : "incomplete" };
+  const earlier = attempts
+    .filter(
+      (entry) => entry.status === "SUBMITTED" && entry.number < attempt.number,
+    )
+    .sort((left, right) => right.number - left.number);
+  for (const entry of earlier) {
+    const graded = grades
+      .filter(
+        (grade) =>
+          String(grade.evidence) === String(entry.submission) &&
+          hasRatings(grade),
+      )
+      .sort((left, right) => at(right) - at(left))[0];
+    if (graded?.status === "EXCUSED") break;
+    if (graded)
+      return {
+        attempt: entry,
+        assessment: graded,
+        newAttempt: true,
+        state: rated(graded) ? "complete" : "incomplete",
+      };
   }
-  return { ...found, state: rated(assessment) ? "complete" : "incomplete" };
+  return { ...found, state: "not-started" };
+}
+
+/** Whether a newer attempt waits for a grader after a graded one. */
+export function newAttemptWaits(
+  attempts: readonly LearnerAttempt[],
+  grades: readonly Graded[],
+): boolean {
+  return learnerState(attempts, grades)?.newAttempt === true;
 }
 
 function classify(
@@ -277,7 +306,7 @@ function classify(
 ): LearnerResult | null {
   const standing = learnerState(attempts, grades);
   if (!standing) return null;
-  const { state, attempt, assessment } = standing;
+  const { state, attempt, assessment, newAttempt } = standing;
   const complete = state === "complete" && assessment !== undefined;
   return {
     learner: String(learner.assignee),
@@ -286,6 +315,7 @@ function classify(
     state,
     assessment,
     attempt,
+    newAttempt,
     released: complete && assessment.status === "RELEASED",
     withoutFeedback: complete && feedbackless(assessment),
   };
@@ -296,7 +326,7 @@ function readinessOf(learners: readonly LearnerResult[]): Readiness {
     learners.filter(keep).map((learner) => learner.learner);
   const incomplete = ids((learner) => learner.state === "incomplete");
   const notStarted = ids((learner) => learner.state === "not-started");
-  const newAttempts = ids((learner) => learner.state === "new-attempt");
+  const newAttempts = ids((learner) => learner.newAttempt);
   const excused = ids((learner) => learner.state === "excused");
   return {
     counted: learners.length,
@@ -307,7 +337,7 @@ function readinessOf(learners: readonly LearnerResult[]): Readiness {
     incomplete,
     notStarted,
     newAttempts,
-    toFinish: [...incomplete, ...notStarted, ...newAttempts],
+    toFinish: [...incomplete, ...notStarted],
     excused,
     withoutFeedback: ids((learner) => learner.withoutFeedback),
     withoutGrader: ids(

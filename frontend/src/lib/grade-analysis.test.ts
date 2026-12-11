@@ -769,18 +769,82 @@ describe("new attempts", () => {
     };
   }
 
-  test("an assessed earlier attempt and an unassessed latest one is a new attempt", () => {
-    const analysis = analyze([resubmitted(assessed)]);
-    expect(stateOf(analysis, "amy")).toBe("new-attempt");
-    expect(analysis.readiness.newAttempts).toEqual(["amy"]);
-    expect(analysis.rows).toEqual([]);
+  test("an assessed earlier attempt stands while the latest one is unassessed", () => {
+    const part = resubmitted(assessed);
+    const analysis = analyze([part]);
+    expect(stateOf(analysis, "amy")).toBe("complete");
+    expect(analysis.readiness).toMatchObject({
+      complete: ["amy"],
+      released: ["amy"],
+      newAttempts: ["amy"],
+      toFinish: [],
+    });
+    expect(competencyRows(analysis)[0]?.papers).toMatchObject([
+      {
+        learner: "amy",
+        rating: "COMPETENT",
+        submission: part.submissions?.[0]?.submission,
+      },
+    ]);
   });
 
-  test("an empty draft opened on the latest attempt is still a new attempt", () => {
+  test("an empty draft opened on the latest attempt changes nothing", () => {
     const analysis = analyze([
       resubmitted(assessed, competencyGrade([explains], {})),
     ]);
-    expect(stateOf(analysis, "amy")).toBe("new-attempt");
+    expect(stateOf(analysis, "amy")).toBe("complete");
+    expect(analysis.readiness.newAttempts).toEqual(["amy"]);
+  });
+
+  test("ratings on the latest attempt take over, as a draft too", () => {
+    const part = resubmitted(
+      assessed,
+      competencyGrade([explains], { explains: "EXPERT" }),
+    );
+    const analysis = analyze([part]);
+    expect(analysis.readiness).toMatchObject({
+      drafts: ["amy"],
+      released: [],
+      newAttempts: [],
+    });
+    expect(competencyRows(analysis)[0]?.papers).toMatchObject([
+      { rating: "EXPERT", submission: part.submissions?.[1]?.submission },
+    ]);
+  });
+
+  test("an excused attempt in between keeps an earlier assessment from standing", () => {
+    const [first, second, third] = [1, 2, 3].map((n) => attempt("amy", n));
+    const analysis = analyze([
+      {
+        assigned: [learner("Amy")],
+        submissions: [first!, second!, third!],
+        grades: [
+          assessed("amy", first!.submission),
+          excusal()("amy", second!.submission),
+        ],
+      },
+    ]);
+    expect(stateOf(analysis, "amy")).toBe("not-started");
+    expect(analysis.readiness).toMatchObject({
+      excused: [],
+      complete: [],
+      newAttempts: [],
+    });
+    expect(analysis.rows).toEqual([]);
+  });
+
+  test("an assessed earlier attempt that was withdrawn does not stand", () => {
+    const withdrawn = attempt("amy", 1, "WITHDRAWN");
+    const analysis = analyze([
+      {
+        assigned: [learner("Amy")],
+        submissions: [withdrawn, attempt("amy", 2)],
+        grades: [assessed("amy", withdrawn.submission)],
+      },
+    ]);
+    expect(stateOf(analysis, "amy")).toBe("not-started");
+    expect(analysis.readiness.newAttempts).toEqual([]);
+    expect(analysis.rows).toEqual([]);
   });
 
   test("an earlier attempt holding only an empty draft is not started", () => {
@@ -1205,12 +1269,15 @@ describe("learner state", () => {
     ).toBe("complete");
   });
 
-  test("is a new attempt after an assessed earlier one, even with an empty draft on the latest", () => {
+  test("is the assessed earlier attempt's state after a new one, even with an empty draft on the latest", () => {
     const attempts = [attempt("amy", 1), attempt("amy", 2)];
-    expect(state(attempts, [on(1, rated)])).toBe("new-attempt");
+    expect(state(attempts, [on(1, rated)])).toBe("complete");
     expect(
       state(attempts, [on(1, rated), on(2, competencyGrade(both, {}))]),
-    ).toBe("new-attempt");
+    ).toBe("complete");
+    expect(
+      state(attempts, [on(1, competencyGrade(both, { cites: "EXPERT" }))]),
+    ).toBe("incomplete");
   });
 
   test("is not started when the earlier attempt holds only an empty draft", () => {
@@ -1321,7 +1388,7 @@ describe("rows of two methods", () => {
 });
 
 describe("readiness", () => {
-  test("gradable leaves out the excused, drafts are complete and unreleased, and to finish joins incomplete, not started, and new attempts", () => {
+  test("gradable leaves out the excused, drafts are complete and unreleased, to finish joins incomplete and not started, and a new attempt leaves the graded one complete", () => {
     const both = [explains, cites];
     const first = attempt("eve", 1);
     const analysis = analyze([
@@ -1355,13 +1422,13 @@ describe("readiness", () => {
     expect(analysis.readiness).toMatchObject({
       counted: 6,
       gradable: 5,
-      complete: ["amy", "bob"],
-      released: ["amy"],
+      complete: ["amy", "bob", "eve"],
+      released: ["amy", "eve"],
       drafts: ["bob"],
       incomplete: ["cid"],
       notStarted: ["dee"],
       newAttempts: ["eve"],
-      toFinish: ["cid", "dee", "eve"],
+      toFinish: ["cid", "dee"],
       excused: ["fay"],
     });
   });

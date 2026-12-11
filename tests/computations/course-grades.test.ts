@@ -17,6 +17,8 @@ import {
 } from "../../src/computations/course-grades.ts";
 
 const day = (n: number) => new Date(Date.UTC(2026, 8, n, 4)).toISOString();
+const minutesAfter = (n: number, minutes: number) =>
+  new Date(new Date(day(n)).getTime() + minutes * 60_000).toISOString();
 const DUE_BY = new Date(day(30));
 const AT = new Date(day(30));
 
@@ -197,6 +199,55 @@ describe("work that counts", () => {
     expect(grade(policy({ late: "missing" }), i).work.e2!.status).toBe("rated");
   });
 
+  test("work handed in within the grace is on time, after late days and a due override too", () => {
+    const grace = policy({ graceMinutes: 60 });
+    const i = inputs();
+    i.attempts[1]!.submittedAt = minutesAfter(20, 60);
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2).toMatchObject({ status: "rated", value: 2, lateness: null });
+    i.attempts[1]!.submittedAt = minutesAfter(20, 61);
+    expect(grade(grace, i).work.e2!.status).toBe("late");
+
+    i.attempts[1]!.submittedAt = minutesAfter(21, 30);
+    i.uses.push({ learner: "ana", item: "e2", days: 1 });
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2!.status).toBe("rated");
+
+    i.uses.pop();
+    i.releases[1]!.dueOverride = day(21);
+    expect(grade(policy(), i).work.e2!.status).toBe("late");
+    expect(grade(grace, i).work.e2!.status).toBe("rated");
+  });
+
+  test("late work says when it was handed in, how late, and the late days that cover it", () => {
+    const i = inputs();
+    const submittedAt = minutesAfter(21, 30);
+    i.attempts[1]!.submittedAt = submittedAt;
+    expect(grade(policy(), i).work.e1!.lateness).toBeNull();
+    expect(grade(policy(), i).work.e2!.lateness).toEqual({
+      submittedAt,
+      lateMs: 24.5 * 3_600_000,
+      days: { standing: null, needed: 2 },
+    });
+    expect(grade(policy({ late: "graded" }), i).work.e2).toMatchObject({
+      status: "lateRated",
+      lateness: { days: { standing: null, needed: 2 } },
+    });
+    expect(grade(policy({ graceMinutes: 60 }), i).work.e2!.lateness!.days).toEqual({
+      standing: null,
+      needed: 1,
+    });
+
+    i.uses.push({ learner: "ana", item: "e2", days: 0 });
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: 0, needed: 2 });
+    i.uses[0]!.days = 1;
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: 1, needed: 2 });
+
+    i.unitHours = 48;
+    i.uses.pop();
+    expect(grade(policy(), i).work.e2!.lateness!.days).toEqual({ standing: null, needed: 1 });
+  });
+
   test("NOT_ASSESSED is left out of its assignment's average", () => {
     const i = inputs();
     i.assessments[0]!.judgments[1]!.rating = "NOT_ASSESSED";
@@ -212,6 +263,143 @@ describe("work that counts", () => {
       judgments: [{ criterion: "p", rating: null, score: 8 }],
     };
     expect(grade(policy(), i).work.e2!.value).toBeCloseTo(3.4);
+  });
+});
+
+describe("the attempt that counts", () => {
+  /** Ana's second exercise again: attempt 1 on time and released as Emergent, attempt 2 a day late. */
+  function resubmitted(): CourseGradeInputs {
+    const i = inputs();
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s3",
+      number: 2,
+      submittedAt: day(21),
+      status: "SUBMITTED",
+    });
+    return i;
+  }
+  const assess = (i: CourseGradeInputs, evidence: string, status: string, rating = "EXPERT") =>
+    i.assessments.push({
+      ...i.assessments[1]!,
+      evidence,
+      status,
+      judgments: [{ criterion: "e2-c0", rating, score: null }],
+    });
+  const graded = policy({ late: "graded" });
+
+  test("an earlier released grade counts while the newer attempt has none, with the earlier attempt's lateness", () => {
+    const i = resubmitted();
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      lateness: null,
+      newAttempt: "ungraded",
+    });
+    expect(grade(policy(), inputs()).work.e2!.newAttempt).toBeNull();
+    expect(holdReasons(policy(), grade(policy(), i))).toEqual([]);
+  });
+
+  test("a draft on the newer attempt counts nothing until it is released", () => {
+    const i = resubmitted();
+    assess(i, "s3", "DRAFT");
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      newAttempt: "draft",
+    });
+    i.assessments[2]!.status = "RELEASED";
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "lateRated",
+      value: 4,
+      newAttempt: null,
+    });
+  });
+
+  test("a draft on the earlier attempt and a release on the newer counts the newer", () => {
+    const i = resubmitted();
+    i.assessments[1]!.status = "DRAFT";
+    assess(i, "s3", "RELEASED");
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "lateRated", value: 4 });
+  });
+
+  test("drafts on both attempts count nothing, and the work is left out", () => {
+    const i = resubmitted();
+    i.assessments[1]!.status = "DRAFT";
+    assess(i, "s3", "DRAFT");
+    expect(grade(policy(), i).work.e2).toMatchObject({ status: "draft", newAttempt: null });
+    i.assessments.pop();
+    expect(grade(policy(), i).work.e2).toMatchObject({ status: "ungraded", newAttempt: null });
+  });
+
+  test("an assessment copied onto the newer attempt counts there, late with it, until the copy is retracted", () => {
+    const i = resubmitted();
+    assess(i, "s3", "RELEASED", "EMERGENT");
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "late",
+      value: 0,
+      lateness: { submittedAt: day(21), lateMs: 24 * 3_600_000 },
+      newAttempt: null,
+    });
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "lateRated", value: 2 });
+    i.assessments[2]!.status = "DRAFT";
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "rated",
+      value: 2,
+      lateness: null,
+      newAttempt: "draft",
+    });
+  });
+
+  test("an excusal on the newer attempt, or one for the assignment with no grade on it, still excuses", () => {
+    const onAttempt = resubmitted();
+    assess(onAttempt, "s3", "EXCUSED");
+    expect(grade(policy(), onAttempt).work.e2!.status).toBe("excused");
+    const assignmentWide = resubmitted();
+    assess(assignmentWide, "", "EXCUSED");
+    expect(grade(policy(), assignmentWide).work.e2!.status).toBe("excused");
+  });
+
+  test("an excused attempt in between keeps an earlier grade from counting", () => {
+    const i = resubmitted();
+    assess(i, "s3", "EXCUSED");
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s4",
+      number: 3,
+      submittedAt: day(22),
+      status: "SUBMITTED",
+    });
+    expect(grade(policy(), i).work.e2).toMatchObject({
+      status: "ungraded",
+      value: null,
+      newAttempt: null,
+    });
+  });
+
+  test("of several earlier attempts the latest released one counts, and a withdrawn attempt's grade never does", () => {
+    const i = resubmitted();
+    assess(i, "s3", "RELEASED");
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "ana",
+      submission: "s4",
+      number: 3,
+      submittedAt: day(22),
+      status: "SUBMITTED",
+    });
+    expect(grade(graded, i).work.e2).toMatchObject({
+      status: "lateRated",
+      value: 4,
+      lateness: { submittedAt: day(21) },
+      newAttempt: "ungraded",
+    });
+    i.attempts[2]!.status = "WITHDRAWN";
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "rated", value: 2 });
+    i.attempts[1]!.status = "WITHDRAWN";
+    expect(grade(graded, i).work.e2).toMatchObject({ status: "ungraded", newAttempt: null });
   });
 });
 
@@ -470,6 +658,11 @@ describe("the download and the policy's shape", () => {
     expect(policyIsWellFormed({ specification: { ...policy(), late: "sometimes" } as never })).toBe(
       false,
     );
+    expect(policyIsWellFormed({ specification: policy({ graceMinutes: 60 }) })).toBe(true);
+    for (const graceMinutes of [-1, Number.NaN, "60"])
+      expect(policyIsWellFormed({ specification: { ...policy(), graceMinutes } as never })).toBe(
+        false,
+      );
     const p = policy();
     p.groups[0]!.rows.push({
       key: "x",
@@ -537,6 +730,30 @@ describe("work submitted by each section", () => {
     expect(onE2(i, "dee")).toMatchObject({ status: "rated", value: 3 });
   });
 
+  test("a team's released grade counts for every member while a newer team attempt has none", () => {
+    const i = sectionInputs();
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "t1",
+      submission: "st1b",
+      number: 2,
+      submittedAt: day(21),
+      status: "SUBMITTED",
+    });
+    for (const member of ["ana", "bea"])
+      expect(onE2(i, member)).toMatchObject({
+        status: "rated",
+        value: 4,
+        lateness: null,
+        newAttempt: "ungraded",
+      });
+    expect(onE2(i, "cal")).toMatchObject({ status: "rated", value: 1, newAttempt: null });
+    i.assessments.push({ ...i.assessments[1]!, evidence: "st1b", status: "DRAFT" });
+    expect(onE2(i, "bea")).toMatchObject({ status: "rated", value: 4, newAttempt: "draft" });
+    i.assessments.at(-1)!.status = "RELEASED";
+    expect(onE2(i, "bea")).toMatchObject({ status: "late", newAttempt: null });
+  });
+
   test("a student moved to another section is graded on that section's work", () => {
     const i = sectionInputs();
     i.students.find((student) => student.user === "bea")!.section = "t2";
@@ -547,7 +764,7 @@ describe("work submitted by each section", () => {
     const i = sectionInputs();
     for (const row of i.attempts) if (row.assignment === "e2") row.submittedAt = day(21);
     i.uses.push({ learner: "ana", item: "e2", days: 2 }, { learner: "dee", item: "e2", days: 2 });
-    expect(onE2(i, "ana").status).toBe("late");
+    expect(onE2(i, "ana")).toMatchObject({ status: "late", lateness: { days: null } });
     i.assignments[1]!.submittedBy = "STUDENT";
     expect(onE2(i, "dee").status).toBe("rated");
   });

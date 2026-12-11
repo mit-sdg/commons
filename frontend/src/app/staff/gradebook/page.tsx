@@ -247,6 +247,8 @@ function CourseGrades({
     })),
   ];
   const finalPolicy = page.policies.find((entry) => entry.final) ?? null;
+  // Edits to a saved policy that the download would leave out.
+  const unsaved = saved !== null && dirty;
 
   // Leaving a policy with unsaved changes asks first.
   const [pendingLeave, setPendingLeave] = useState<
@@ -374,15 +376,17 @@ function CourseGrades({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={finalPolicy === null}
+                  disabled={finalPolicy === null || unsaved}
                   onClick={download}
                 >
                   <Download className="size-4" /> Download final grades
                 </Button>
                 <InlineHelp label="About Download">
-                  {finalPolicy
-                    ? `A CSV of each student's grade under ${finalPolicy.name}, the final policy, as last saved. Unsaved edits are not in it.`
-                    : `No policy is final yet. ${FINAL_HINT}`}
+                  {finalPolicy === null
+                    ? `No policy is final yet. ${FINAL_HINT}`
+                    : unsaved
+                      ? "Save or discard your edits to download."
+                      : `A CSV of each student's grade under ${finalPolicy.name}, the final policy, as last saved.`}
                 </InlineHelp>
               </>
             )}

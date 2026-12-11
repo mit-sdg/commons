@@ -13,17 +13,27 @@ import type {
   ShowAs,
   StudentGrade,
 } from "@/lib/course-grades";
-import { gradeOrder, nearCutoff, showAverage } from "@/lib/course-grades";
+import {
+  gradeOrder,
+  lateDayCap,
+  nearCutoff,
+  showAverage,
+} from "@/lib/course-grades";
 import {
   type AssignmentInput,
   belowC,
   countedAssignments,
   type GradeLine,
   holdReasons,
+  type Lateness,
   type RatingName,
   TEAM_KIND,
   type WorkStatus,
 } from "../../../../../src/computations/course-grades.ts";
+import {
+  handedInAttempt,
+  submitterFor,
+} from "../../../../../src/computations/coursework.ts";
 import { currentCopies, releaseOf } from "./release-helpers";
 
 export type { AssignmentInput, RatingName, WorkStatus };
@@ -117,6 +127,188 @@ export const NO_FILTERS: Filters = {
   search: "",
   section: "",
 };
+
+/** "12 minutes late", "5 hours late", "1 day 2 hours late", rounded up at the smallest unit shown. */
+export function howLate(lateMs: number): string {
+  const minutes = Math.ceil(lateMs / 60_000);
+  if (minutes < 60) return `${plural(minutes, "minute", "minutes")} late`;
+  const hours = Math.ceil(lateMs / 3_600_000);
+  if (hours < 24) return `${plural(hours, "hour", "hours")} late`;
+  const days = plural(Math.floor(hours / 24), "day", "days");
+  return hours % 24 === 0
+    ? `${days} late`
+    : `${days} ${plural(hours % 24, "hour", "hours")} late`;
+}
+
+/**
+ * What a late piece of work offers for late days: the button's words and the
+ * total to set, or why the student's days can't cover it.
+ */
+export function lateDayOffer(
+  days: NonNullable<Lateness["days"]>,
+  terms: { perItemLimit: number; remaining: number },
+): { use: string; total: number } | { needs: string } {
+  const standing = days.standing ?? 0;
+  const more = days.needed - standing;
+  const words =
+    standing > 0
+      ? plural(more, "more late day", "more late days")
+      : plural(more, "late day", "late days");
+  if (days.needed > terms.perItemLimit)
+    return {
+      needs: `Needs ${plural(days.needed, "late day", "late days")}, at most ${terms.perItemLimit} per assignment`,
+    };
+  return days.needed <= lateDayCap({ ...terms, applied: standing })
+    ? { use: `Use ${words}`, total: days.needed }
+    : { needs: `Needs ${words}` };
+}
+
+/* ---------- Left to settle ---------- */
+
+export interface SettleName {
+  key: string;
+  name: string;
+  /** The student, or null for a team. */
+  student: string | null;
+  /** The student a request names: the student, or a member of the team. */
+  through: string;
+  /** How late, on late work that counts as Missing; null on work with no released grade. */
+  lateness: Lateness | null;
+  /** A grade someone started and never released. */
+  draft: boolean;
+  /** An earlier attempt's grade counts, and a newer attempt has no released grade. */
+  newAttempt: boolean;
+  /** The newest handed-in attempt. */
+  submission: string | null;
+}
+
+export interface SettleLine {
+  assignment: string;
+  title: string;
+  names: SettleName[];
+}
+
+export type SettleKind = "late" | "notGraded" | "newAttempt";
+const KIND_ORDER: SettleKind[] = ["late", "notGraded", "newAttempt"];
+
+/** Late work first; a newer attempt after a graded one is neither late nor ungraded work. */
+export function settleKind(name: SettleName): SettleKind {
+  if (name.lateness !== null) return "late";
+  return name.newAttempt ? "newAttempt" : "notGraded";
+}
+
+/**
+ * Work a row of the policy reads that is left to settle, by assignment in due
+ * order: late work that counts as Missing, then handed-in work with no
+ * released grade, then newer attempts after a graded one. Each student
+ * is named once, and on an assignment a team
+ * submits the team is named once.
+ */
+export function toSettle(
+  grades: readonly StudentGrade[],
+  inputs: CourseGradeInputs,
+  sectionName: (section: string) => string | null,
+): SettleLine[] {
+  const students = new Map(
+    inputs.students.map((student) => [student.user, student]),
+  );
+  return countedAssignments(inputs).flatMap((assignment) => {
+    const names = new Map<string, SettleName>();
+    for (const grade of grades) {
+      const work = grade.work[assignment.assignment];
+      if (!work?.counted) continue;
+      const late = work.status === "late" ? work.lateness : null;
+      if (
+        !late &&
+        work.status !== "ungraded" &&
+        work.status !== "draft" &&
+        !work.newAttempt
+      )
+        continue;
+      const student = students.get(grade.student);
+      const section =
+        assignment.submittedBy === "SECTION"
+          ? (student?.section ?? null)
+          : null;
+      const key = section ?? grade.student;
+      if (names.has(key)) continue;
+      const submitter = submitterFor({
+        submittedBy: assignment.submittedBy ?? null,
+        section: student?.section ?? null,
+        student: grade.student,
+      });
+      names.set(key, {
+        key,
+        name: section
+          ? (sectionName(section) ?? "Team")
+          : (student?.name ?? ""),
+        student: section ? null : grade.student,
+        through: grade.student,
+        lateness: late,
+        draft: work.status === "draft",
+        newAttempt: Boolean(work.newAttempt),
+        submission:
+          handedInAttempt(
+            inputs.attempts.filter(
+              (attempt) =>
+                attempt.assignment === assignment.assignment &&
+                attempt.submitter === submitter,
+            ),
+          )?.submission ?? null,
+      });
+    }
+    return names.size === 0
+      ? []
+      : [
+          {
+            assignment: assignment.assignment,
+            title: assignment.title,
+            names: [...names.values()].sort(
+              (left, right) =>
+                KIND_ORDER.indexOf(settleKind(left)) -
+                  KIND_ORDER.indexOf(settleKind(right)) ||
+                left.name.localeCompare(right.name),
+            ),
+          },
+        ];
+  });
+}
+
+/** The lines without the hidden students, how many names there are of each kind, and how many students are hidden. */
+export function withoutHidden(
+  lines: readonly SettleLine[],
+  hidden: ReadonlySet<string>,
+): {
+  lines: SettleLine[];
+  late: number;
+  notGraded: number;
+  newAttempts: number;
+  hidden: number;
+} {
+  const isHidden = (name: SettleName) =>
+    name.student !== null && hidden.has(name.student);
+  const shown = lines
+    .map((line) => ({
+      ...line,
+      names: line.names.filter((name) => !isHidden(name)),
+    }))
+    .filter((line) => line.names.length > 0);
+  const count = (kind: SettleKind) =>
+    shown
+      .flatMap((line) => line.names)
+      .filter((name) => settleKind(name) === kind).length;
+  return {
+    lines: shown,
+    late: count("late"),
+    notGraded: count("notGraded"),
+    newAttempts: count("newAttempt"),
+    hidden: new Set(
+      lines.flatMap((line) =>
+        line.names.filter(isHidden).map((name) => name.student),
+      ),
+    ).size,
+  };
+}
 
 /** Whether a grade is limited by attendance or overridden. */
 export const adjusted = (grade: StudentGrade) =>
@@ -496,7 +688,7 @@ export function statusWord(status: WorkStatus, missing: number): string | null {
     case "missing":
       return `missing: ${missing}`;
     case "late":
-      return `late, no late days: ${missing}`;
+      return `late: ${missing}`;
     case "lateRated":
       return "late, counted";
     case "excused":

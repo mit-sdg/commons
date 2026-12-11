@@ -15,6 +15,7 @@ import {
   type StudentGrade,
   TEAM_KIND,
 } from "../../../src/computations/course-grades.ts";
+import { lateDayCap } from "../../../src/computations/coursework.ts";
 
 export type {
   CourseGradeCard,
@@ -26,7 +27,7 @@ export type {
   ReleaseSettings,
   StudentGrade,
 };
-export { courseGrades, gradeOrder, lineGrade, policyIsWellFormed };
+export { courseGrades, gradeOrder, lateDayCap, lineGrade, policyIsWellFormed };
 
 export type CourseGradesPage = NonNullable<
   Output<"/course-grades/read">["page"]
@@ -94,6 +95,27 @@ export const courseGradeActions = {
   clearOverride: (student: string) =>
     attempt(api["course-grades"]["clear-override"]({ student })),
   exportCsv: () => attempt(api.grades.export({})),
+  /** Spend a student's late days on an assignment: a first use, or a new total over the standing one. */
+  useLateDays: (
+    learner: string,
+    assignment: string,
+    days: number,
+    standing: number | null,
+  ) =>
+    attempt(
+      standing === null
+        ? api["late-days"]["staff-apply"]({ learner, assignment, days })
+        : api["late-days"]["staff-change"]({ learner, assignment, days }),
+    ),
+  cancelLateDays: (learner: string, assignment: string) =>
+    attempt(api["late-days"]["staff-cancel"]({ learner, assignment })),
+  /** Set a student's own due date on an assignment, or with null restore the course's. */
+  setDueDate: (assignee: string, assignment: string, dueAt: string | null) =>
+    attempt(
+      dueAt === null
+        ? api.assignments["clear-due-override"]({ assignment, assignee })
+        : api.assignments["set-due-override"]({ assignment, assignee, dueAt }),
+    ),
 };
 
 /* ---------- A new policy ---------- */
@@ -229,7 +251,11 @@ export function differsIn(left: CoursePolicy, right: CoursePolicy): string[] {
   const names: string[] = [];
   if (!same(left.ratings, right.ratings)) names.push("Rating values");
   if (left.missing !== right.missing) names.push("Missing");
-  if (left.late !== right.late) names.push("Late work");
+  if (
+    left.late !== right.late ||
+    (left.graceMinutes ?? 0) !== (right.graceMinutes ?? 0)
+  )
+    names.push("Late work");
   if (!same(left.skillWeights, right.skillWeights)) names.push("Skill weights");
   const groupsOf = (policy: CoursePolicy) =>
     new Map(policy.groups.map((group) => [group.name, group]));

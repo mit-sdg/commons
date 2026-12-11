@@ -1,9 +1,9 @@
 # Course grades
 
 Course staff turn released competency ratings into a course grade. A policy
-says how: the value of each rating and of missing work, what late work without
-late days counts as, groups of assignments or skills with their weights, an
-attendance rule, and the grade lines. Staff try policies side by side, record
+says how: the value of each rating and of missing work, a grace period, what
+late work without late days counts as, groups of assignments or skills with
+their weights, an attendance rule, and the grade lines. Staff try policies side by side, record
 the few judgments a policy can't make as overrides, and download the final
 grades.
 
@@ -38,14 +38,28 @@ by each section, their current section's: Submitting's submitter and Grading's
 learner hold the section for that work, so one released grade counts for every
 current member, a student moved to another section is graded on that section's
 work, and a student in no section is graded on their own. It counts through
-the attempt the submissions export chooses, the latest submitted one, and that
-attempt's grade only when it is released. Work not yet due, excused, a draft (including a grade
-retracted for correction), a submitted attempt not graded yet, and an
-assignment the student wasn't assigned are left out, and the remaining weights
-scale up. Work past the student's own due date, with their due override and
+the latest submitted attempt once that attempt's grade is released. While the
+latest attempt has a draft or no grade, the latest earlier submitted attempt
+with a released grade counts in its place, lateness is judged on that attempt,
+and the work is marked as having a newer attempt. An excused attempt between
+the two ends that search, so nothing earlier counts. An excusal on the latest
+attempt, or one for the assignment while the latest attempt has no grade,
+leaves the work out. Work not yet due, excused, a draft (including a grade
+retracted for correction) or a submitted attempt not graded yet with no
+earlier released grade, and an assignment the student wasn't assigned are left
+out, and the remaining weights scale up. Work past the student's own due date, with their due override and
 late days (none count on an assignment submitted by each section), with
 nothing handed in counts as the policy's Missing value; work handed in after
-that date counts as Missing or as graded, by the policy's rule.
+that date plus the policy's grace period counts as Missing or as graded, by
+the policy's rule. Only this calculation reads the grace period: the
+assignment pages and the submissions export call the same work late.
+Late work carries when it was handed in, how late it was, and on an
+assignment submitted by each student the late days standing on it and the
+total that would cover it, so the page offers staff the two corrections:
+spending the student's late days through `/late-days/staff-apply` or
+`/late-days/staff-change`, or setting the student's due date to the moment the
+work was handed in through `/assignments/set-due-override`. Both change the
+student's records, and the page reads the class again.
 A competency assignment averages its skills by the policy's skill weights,
 leaving out `NOT_ASSESSED`; a points assignment counts its share of the rating
 range. A skill row follows one skill across the term by its latest, best, or
@@ -108,7 +122,7 @@ studentUsers(students: Seq) : Seq
   Lists the active students' identities.
 
 policyIsWellFormed(specification: Json) : Bool
-  Says whether a value is a complete policy: rating values, Missing, the late rule, skill weights, groups with rows, attendance rules, the grade set, and both sets of lines.
+  Says whether a value is a complete policy: rating values, Missing, the late rule, a grace period of no minutes or more when one is given, skill weights, groups with rows, attendance rules, the grade set, and both sets of lines.
 
 overrideReplaced(specification: Json, inputs: Json, student: String, at: Date) : String
   Answers the student's grade under the policy after the attendance rule, as of now.

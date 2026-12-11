@@ -1483,6 +1483,18 @@ export type CommonsWire = {
     };
     error: { error: AppWideError | "FORBIDDEN" | "INVALID_INPUT" };
   };
+  "/late-days/staff-apply": {
+    input: {
+      "assignment": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Assigning"]["_isAssigned"]>[0], ["assignment"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["item"]>]>>;
+      "days": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["days"]>>;
+      "learner": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Rostering"]["_isActiveStudent"]>[0], ["user"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["learner"]>]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["_getUser"]>[0], ["session"]>>;
+    };
+    output: {
+      "use": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>>, ["use"]>>;
+    };
+    error: { error: AppWideError | "CONFLICT" | "INSUFFICIENT_BALANCE" | "INVALID_INPUT" | "LATE_DAYS_EXCEED_MAX" | "LATE_DAYS_MUST_BE_POSITIVE" | "LATE_USE_ALREADY_EXISTS" | "NOT_FOUND" };
+  };
   "/late-days/staff-cancel": {
     input: {
       "assignment": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["cancel"]>[0], ["item"]>>;
@@ -6729,6 +6741,17 @@ export type CommonsWireHttp = {
       "unitHours": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Banking"]["_getTerms"]>>>, ["unitHours"]>>;
     };
     error: { error: HttpAppWideError | "FORBIDDEN" | "INVALID_REQUEST" };
+  };
+  "/late-days/staff-apply": {
+    input: {
+      "assignment": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Assigning"]["_isAssigned"]>[0], ["assignment"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["item"]>]>>;
+      "days": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["days"]>>;
+      "learner": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Rostering"]["_isActiveStudent"]>[0], ["user"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>[0], ["learner"]>]>>;
+    };
+    output: {
+      "use": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Banking"]["apply"]>>, ["use"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" };
   };
   "/late-days/staff-cancel": {
     input: {
