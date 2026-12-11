@@ -17,7 +17,7 @@ cargo test --locked -- --ignored
 ```
 
 The default suite checks Commons' concepts, compositions, HTTP API, drivers,
-and migrations. The ignored fixture tests also compare answers across HTTP,
+and stored schema. The ignored fixture tests also compare answers across HTTP,
 journal restarts, and background snapshots. Of the 411 steps originally
 recorded in Commons, 410 match after normalization. The replay expects two
 reactions in the remaining step, `reactionsByUserMara`.
@@ -55,6 +55,23 @@ binary's migration verifier against the existing store.
 ```sh
 cargo run --locked --bin serve -- verify --migrate ./forum-data
 ```
+
+## Stored schema
+
+[schema/0001.json](schema/0001.json) is generated and describes how Commons
+stores state. The `schema_history_is_current` test checks that it matches the
+build.
+
+Until the first real deployment, regenerate it in place whenever the stored
+layout changes.
+
+```sh
+cargo run --locked --bin serve -- schema schema/0001.json
+```
+
+After the first real deployment, keep each released layout and generate the
+next numbered file, starting with `schema/0002.json`. Register a migration
+step for each change the additive rule refuses.
 
 ## Using the engine
 

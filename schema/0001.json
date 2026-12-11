@@ -20,12 +20,12 @@
   ["Sessioning","Sessioning"],
   ["Subscribing","Subscribing"],
   ["Tagging","Tagging"],
+  ["Timing","Timing"],
   ["Tracking","Tracking"],
   ["Trashing","Trashing"]
 ], "normalizations": [
   ["Authenticating.Username",1],
   ["Authenticating.PasswordVerifier",1],
-  ["Authenticating.Email",1],
   ["Bookmarking.Time",1],
   ["Categorizing.Name",1],
   ["Categorizing.Description",1],
@@ -41,6 +41,9 @@
   ["Mailing.Text",1],
   ["Mailing.Html",1],
   ["Mailing.Time",1],
+  ["Mailing.Generation",1],
+  ["Mailing.Count",1],
+  ["Mailing.FailureReason",1],
   ["Notifying.Kind",1],
   ["Notifying.Time",1],
   ["Pinning.Priority",1],
@@ -59,10 +62,13 @@
   ["Revising.Time",1],
   ["Roling.Name",1],
   ["Roling.Capability",1],
-  ["Sessioning.Token",1],
+  ["Sessioning.TokenHash",1],
   ["Sessioning.Time",1],
+  ["Sessioning.Duration",1],
   ["Subscribing.Time",1],
   ["Tagging.Name",1],
+  ["Timing.Topic",1],
+  ["Timing.Time",1],
   ["Trashing.Time",1]
 ], "parameters": [
   ["Bookmarking.User",["Authenticating.Users"]],
@@ -95,6 +101,7 @@
   ["Subscribing.Person",["Authenticating.Users"]],
   ["Subscribing.Target",["Conversing.Conversations"]],
   ["Tagging.Target",["Posting.Posts"]],
+  ["Timing.Subject",["Sessioning.Sessions"]],
   ["Tracking.User",["Authenticating.Users"]],
   ["Tracking.Item",["Posting.Posts"]],
   ["Tracking.Scope",["Conversing.Conversations"]],
@@ -104,8 +111,7 @@
 ], "blocks": [
   {"name": "Authenticating.Users", "kind": ["owned","set"], "row": {"fields": [
     {"name": "username", "optional": false, "atom": ["value","Authenticating.Username"]},
-    {"name": "passwordVerifier", "optional": false, "atom": ["value","Authenticating.PasswordVerifier"]},
-    {"name": "email", "optional": false, "atom": ["value","Authenticating.Email"]}
+    {"name": "passwordVerifier", "optional": false, "atom": ["value","Authenticating.PasswordVerifier"]}
   ], "unique": [
     ["Authenticating.Users.username"]
   ]}},
@@ -166,13 +172,9 @@
   ], "unique": []}},
   {"name": "Hosting.Forums", "kind": ["owned","set"], "row": {"fields": [], "unique": []}},
   {"name": "Hosting.Forums.Hosted", "kind": ["singleton-subset",true], "row": {"fields": [], "unique": []}},
-  {"name": "Linking.LinkLists", "kind": ["owned","set"], "row": {"fields": [
-    {"name": "source", "optional": false, "atom": ["identity","Linking.Sources"]},
+  {"name": "Linking.Sources", "kind": ["parameter",["set","Linking.Source"]], "row": {"fields": [
     {"name": "links", "optional": false, "atom": ["identity","Linking.Targets"], "collection": "seq"}
-  ], "unique": [
-    ["Linking.LinkLists.source"]
-  ]}},
-  {"name": "Linking.Sources", "kind": ["parameter",["set","Linking.Source"]], "row": {"fields": [], "unique": []}},
+  ], "unique": []}},
   {"name": "Linking.Targets", "kind": ["parameter",["set","Linking.Target"]], "row": {"fields": [], "unique": []}},
   {"name": "Locking.Locks", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "target", "optional": false, "atom": ["identity","Locking.Targets"]},
@@ -181,19 +183,33 @@
     ["Locking.Locks.target"]
   ]}},
   {"name": "Locking.Targets", "kind": ["parameter",["set","Locking.Target"]], "row": {"fields": [], "unique": []}},
-  {"name": "Mailing.Messages", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Mailing.Messages", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "key", "optional": false, "atom": ["identity","Mailing.Keys"]},
     {"name": "recipient", "optional": false, "atom": ["value","Mailing.Recipient"]},
     {"name": "subject", "optional": false, "atom": ["value","Mailing.Subject"]},
     {"name": "text", "optional": false, "atom": ["value","Mailing.Text"]},
     {"name": "html", "optional": false, "atom": ["value","Mailing.Html"]},
     {"name": "createdAt", "optional": false, "atom": ["value","Mailing.Time"]},
-    {"name": "sentAt", "optional": true, "atom": ["value","Mailing.Time"]}
+    {"name": "generation", "optional": false, "atom": ["value","Mailing.Generation"]},
+    {"name": "attempts", "optional": false, "atom": ["value","Mailing.Count"]},
+    {"name": "stage", "optional": false, "atom": ["classification","Mailing.Stage",["Queued","Attempting","Sent","Failed"]], "stages": [
+      ["Queued", {"fields": [], "unique": []}],
+      ["Attempting", {"fields": [
+        {"name": "attemptedAt", "optional": false, "atom": ["value","Mailing.Time"]}
+      ], "unique": []}],
+      ["Sent", {"fields": [
+        {"name": "sentAt", "optional": false, "atom": ["value","Mailing.Time"]}
+      ], "unique": []}],
+      ["Failed", {"fields": [
+        {"name": "reason", "optional": false, "atom": ["value","Mailing.FailureReason"]},
+        {"name": "retryAt", "optional": false, "atom": ["value","Mailing.Time"]}
+      ], "unique": []}]
+    ]}
   ], "unique": [
     ["Mailing.Messages.key"]
   ]}},
   {"name": "Mailing.Keys", "kind": ["parameter",["set","Mailing.Key"]], "row": {"fields": [], "unique": []}},
-  {"name": "Notifying.Notifications", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Notifying.Notifications", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "recipient", "optional": false, "atom": ["identity","Notifying.Persons"]},
     {"name": "kind", "optional": false, "atom": ["value","Notifying.Kind"]},
     {"name": "subject", "optional": false, "atom": ["identity","Notifying.Subjects"]},
@@ -214,7 +230,7 @@
   ]}},
   {"name": "Pinning.Items", "kind": ["parameter",["set","Pinning.Item"]], "row": {"fields": [], "unique": []}},
   {"name": "Pinning.Scopes", "kind": ["parameter",["set","Pinning.Scope"]], "row": {"fields": [], "unique": []}},
-  {"name": "Posting.Posts", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Posting.Posts", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "author", "optional": false, "atom": ["identity","Posting.Authors"]},
     {"name": "content", "optional": false, "atom": ["value","Posting.Content"]},
     {"name": "createdAt", "optional": false, "atom": ["value","Posting.Time"]},
@@ -227,7 +243,7 @@
     {"name": "avatar", "optional": false, "atom": ["value","Profiling.Avatar"]},
     {"name": "email", "optional": false, "atom": ["value","Profiling.Email"]}
   ], "unique": []}},
-  {"name": "Reacting.Reactions", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Reacting.Reactions", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "reactor", "optional": false, "atom": ["identity","Reacting.Persons"]},
     {"name": "target", "optional": false, "atom": ["identity","Reacting.Targets"]},
     {"name": "kind", "optional": false, "atom": ["value","Reacting.Kind"]},
@@ -274,13 +290,16 @@
   {"name": "Roling.Contexts", "kind": ["parameter",["set","Roling.Context"]], "row": {"fields": [], "unique": []}},
   {"name": "Sessioning.Sessions", "kind": ["owned","set"], "row": {"fields": [
     {"name": "user", "optional": false, "atom": ["identity","Sessioning.Users"]},
-    {"name": "token", "optional": false, "atom": ["value","Sessioning.Token"]},
+    {"name": "tokenHash", "optional": false, "atom": ["value","Sessioning.TokenHash"]},
     {"name": "expiresAt", "optional": false, "atom": ["value","Sessioning.Time"]}
   ], "unique": [
-    ["Sessioning.Sessions.token"]
+    ["Sessioning.Sessions.tokenHash"]
   ]}},
   {"name": "Sessioning.Users", "kind": ["parameter",["set","Sessioning.User"]], "row": {"fields": [], "unique": []}},
-  {"name": "Subscribing.Subscriptions", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Sessioning.Limits", "kind": ["singleton",true], "row": {"fields": [
+    {"name": "sessionLifetime", "optional": false, "atom": ["value","Sessioning.Duration"]}
+  ], "unique": []}},
+  {"name": "Subscribing.Subscriptions", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "user", "optional": false, "atom": ["identity","Subscribing.Persons"]},
     {"name": "target", "optional": false, "atom": ["identity","Subscribing.Targets"]},
     {"name": "subscribedAt", "optional": false, "atom": ["value","Subscribing.Time"]}
@@ -294,14 +313,18 @@
   ], "unique": [
     ["Tagging.Tags.name"]
   ]}},
-  {"name": "Tagging.TagLists", "kind": ["owned","seq"], "row": {"fields": [
-    {"name": "target", "optional": false, "atom": ["identity","Tagging.Targets"]},
+  {"name": "Tagging.Targets", "kind": ["parameter",["set","Tagging.Target"]], "row": {"fields": [
     {"name": "applied", "optional": false, "atom": ["identity","Tagging.Tags"], "collection": "seq"}
+  ], "unique": []}},
+  {"name": "Timing.Jobs", "kind": ["owned","seq"], "row": {"fields": [
+    {"name": "subject", "optional": false, "atom": ["identity","Timing.Subjects"]},
+    {"name": "topic", "optional": false, "atom": ["value","Timing.Topic"]},
+    {"name": "scheduledFor", "optional": false, "atom": ["value","Timing.Time"]}
   ], "unique": [
-    ["Tagging.TagLists.target"]
+    ["Timing.Jobs.subject","Timing.Jobs.topic"]
   ]}},
-  {"name": "Tagging.Targets", "kind": ["parameter",["set","Tagging.Target"]], "row": {"fields": [], "unique": []}},
-  {"name": "Tracking.Registrations", "kind": ["owned","set"], "row": {"fields": [
+  {"name": "Timing.Subjects", "kind": ["parameter",["set","Timing.Subject"]], "row": {"fields": [], "unique": []}},
+  {"name": "Tracking.Registrations", "kind": ["owned","seq"], "row": {"fields": [
     {"name": "item", "optional": false, "atom": ["identity","Tracking.Items"]},
     {"name": "scope", "optional": false, "atom": ["identity","Tracking.Scopes"]}
   ], "unique": [
@@ -322,5 +345,7 @@
   ], "unique": []}},
   {"name": "Trashing.Users", "kind": ["parameter",["set","Trashing.User"]], "row": {"fields": [], "unique": []}},
   {"name": "$after.pending", "kind": ["owned","seq"], "row": {"fields": [], "unique": []}},
-  {"name": "$after.failed", "kind": ["parameter",["seq","$after.Run"]], "row": {"fields": [], "unique": []}}
+  {"name": "$after.failed", "kind": ["parameter",["seq","$after.Run"]], "row": {"fields": [], "unique": []}},
+  {"name": "$requesting.records", "kind": ["owned","set"], "row": {"fields": [], "unique": []}},
+  {"name": "$requesting.prunedThrough", "kind": ["singleton",false], "row": {"fields": [], "unique": []}}
 ]}

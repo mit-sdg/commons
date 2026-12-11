@@ -25,30 +25,40 @@ pub(super) fn check_fixture_snapshots(steps: &[Step<'_>]) {
 
 #[test]
 fn live_snapshot_keeps_a_deleted_session_identity_mail_claim_and_timer() {
-    use crate::generated::{AuthenticatingUserId, MailingMessageId, SessioningSessionId};
-    use crate::timing::values::Topic;
-    use engine::{Time, wire::Wire};
+    use crate::{
+        authenticating::values::{Password, Username},
+        generated::SessioningSessionId,
+        mailing::values::{Html, Recipient, Subject},
+        notifying::values::Kind,
+        posting::values::Content,
+        timing::values::Topic,
+    };
+    use engine::Time;
 
     let directory = JournalDirectory::new("background");
-    fs::write(
-        directory.0.join("log-1"),
-        include_bytes!("../fixtures/pre-drivers-store/log-1"),
-    )
-    .unwrap();
     let journal = persistence::open_with_snapshots(
         &directory.0,
-        persistence::OpenMode::Existing,
+        persistence::OpenMode::CreateIfMissing,
         1,
         crate::rebuild_snapshot,
     )
     .unwrap();
     let mut app = start_journal_app(START, SEED, Arc::default(), Some(journal)).unwrap();
-    let user =
-        AuthenticatingUserId::decode(&Value::String("Authenticating.Users~1".into()), app.wire())
-            .unwrap();
-    let message =
-        MailingMessageId::decode(&Value::String("Mailing.Messages~1".into()), app.wire()).unwrap();
     app.without_reactions(START + 1, SEED, |direct| {
+        let user = direct
+            .authenticating
+            .register(Username("alice".into()), Password("password123".into()))?;
+        let post = direct.posting.create(user, Content("A post".into()))?;
+        let key = direct
+            .notifying
+            .notify(user, Kind("reply".into()), post, None)?;
+        let message = direct.mailing.enqueue(
+            key,
+            Recipient("alice@example.test".into()),
+            Subject("Forum mail".into()),
+            "A reply".into(),
+            Html("<p>A reply</p>".into()),
+        )?;
         direct.mailing.claim(message)?;
         let session = direct.sessioning.start(user)?;
         let deleted = direct.sessioning.start(user)?.token;

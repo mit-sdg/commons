@@ -22,8 +22,6 @@ use tokio::{net::TcpStream, runtime::Runtime};
 
 #[path = "file_server/drivers.rs"]
 mod drivers;
-#[path = "file_server/migrations.rs"]
-mod migrations;
 #[path = "file_server/sessions.rs"]
 mod sessions;
 
