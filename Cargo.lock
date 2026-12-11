@@ -17,7 +17,7 @@ dependencies = [
 [[package]]
 name = "app"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "concept",
  "pest",
@@ -103,7 +103,7 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 [[package]]
 name = "codegen"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "app",
  "composition",
@@ -138,7 +138,7 @@ dependencies = [
 [[package]]
 name = "composition"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "app",
  "concept",
@@ -150,7 +150,7 @@ dependencies = [
 [[package]]
 name = "concept"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "pest",
  "pest_derive",
@@ -236,7 +236,7 @@ dependencies = [
 [[package]]
 name = "engine"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "getrandom",
  "serde_json",
@@ -645,7 +645,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "persistence"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "engine",
  "getrandom",
@@ -958,7 +958,7 @@ dependencies = [
 [[package]]
 name = "source"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 
 [[package]]
 name = "stable_deref_trait"
@@ -1079,7 +1079,7 @@ dependencies = [
 [[package]]
 name = "transport-http"
 version = "0.1.0"
-source = "git+https://github.com/mit-sdg/sync-engine?rev=49f342a273fcf944addba1b2f350053cc7223440#49f342a273fcf944addba1b2f350053cc7223440"
+source = "git+https://github.com/mit-sdg/sync-engine?rev=bf7156c98a3544d2f00b0886def9ade106fa1452#bf7156c98a3544d2f00b0886def9ade106fa1452"
 dependencies = [
  "engine",
  "getrandom",

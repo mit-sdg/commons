@@ -76,10 +76,10 @@ step for each change the additive rule refuses.
 ## Using the engine
 
 [Cargo.toml](Cargo.toml) pins the sync-engine crates to Git revision
-`49f342a273fcf944addba1b2f350053cc7223440`. [Cargo.lock](Cargo.lock)
+`bf7156c98a3544d2f00b0886def9ade106fa1452`. [Cargo.lock](Cargo.lock)
 records the resolved dependencies. For more about flows and on-disk
-storage, see the pinned [engine README](https://github.com/mit-sdg/sync-engine/blob/49f342a273fcf944addba1b2f350053cc7223440/crates/engine/README.md)
-and [journal format](https://github.com/mit-sdg/sync-engine/blob/49f342a273fcf944addba1b2f350053cc7223440/crates/persistence/FORMAT.md).
+storage, see the pinned [engine README](https://github.com/mit-sdg/sync-engine/blob/bf7156c98a3544d2f00b0886def9ade106fa1452/crates/engine/README.md)
+and [journal format](https://github.com/mit-sdg/sync-engine/blob/bf7156c98a3544d2f00b0886def9ade106fa1452/crates/persistence/FORMAT.md).
 
 To upgrade the engine, replace every sync-engine `rev` in `Cargo.toml`
 with the same new commit and run `cargo check` to refresh the lockfile.
