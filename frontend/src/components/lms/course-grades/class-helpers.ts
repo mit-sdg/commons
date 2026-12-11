@@ -188,10 +188,19 @@ export interface SettleLine {
   names: SettleName[];
 }
 
+export type SettleKind = "late" | "notGraded" | "newAttempt";
+const KIND_ORDER: SettleKind[] = ["late", "notGraded", "newAttempt"];
+
+/** Late work first; a newer attempt after a graded one is neither late nor ungraded work. */
+export function settleKind(name: SettleName): SettleKind {
+  if (name.lateness !== null) return "late";
+  return name.newAttempt ? "newAttempt" : "notGraded";
+}
+
 /**
  * Work a row of the policy reads that is left to settle, by assignment in due
  * order: late work that counts as Missing, then handed-in work with no
- * released grade, a newer attempt after a graded one included. Each student
+ * released grade, then newer attempts after a graded one. Each student
  * is named once, and on an assignment a team
  * submits the team is named once.
  */
@@ -256,8 +265,8 @@ export function toSettle(
             title: assignment.title,
             names: [...names.values()].sort(
               (left, right) =>
-                Number(right.lateness !== null) -
-                  Number(left.lateness !== null) ||
+                KIND_ORDER.indexOf(settleKind(left)) -
+                  KIND_ORDER.indexOf(settleKind(right)) ||
                 left.name.localeCompare(right.name),
             ),
           },
@@ -265,11 +274,17 @@ export function toSettle(
   });
 }
 
-/** The lines without the hidden students, how many names are late and not graded, and how many students are hidden. */
+/** The lines without the hidden students, how many names there are of each kind, and how many students are hidden. */
 export function withoutHidden(
   lines: readonly SettleLine[],
   hidden: ReadonlySet<string>,
-): { lines: SettleLine[]; late: number; notGraded: number; hidden: number } {
+): {
+  lines: SettleLine[];
+  late: number;
+  notGraded: number;
+  newAttempts: number;
+  hidden: number;
+} {
   const isHidden = (name: SettleName) =>
     name.student !== null && hidden.has(name.student);
   const shown = lines
@@ -278,12 +293,15 @@ export function withoutHidden(
       names: line.names.filter((name) => !isHidden(name)),
     }))
     .filter((line) => line.names.length > 0);
-  const names = shown.flatMap((line) => line.names);
-  const late = names.filter((name) => name.lateness !== null).length;
+  const count = (kind: SettleKind) =>
+    shown
+      .flatMap((line) => line.names)
+      .filter((name) => settleKind(name) === kind).length;
   return {
     lines: shown,
-    late,
-    notGraded: names.length - late,
+    late: count("late"),
+    notGraded: count("notGraded"),
+    newAttempts: count("newAttempt"),
     hidden: new Set(
       lines.flatMap((line) =>
         line.names.filter(isHidden).map((name) => name.student),

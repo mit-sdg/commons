@@ -219,6 +219,7 @@ export function ClassPane({
             <SettleToggle
               late={settle.late}
               notGraded={settle.notGraded}
+              newAttempts={settle.newAttempts}
               open={listed}
               onToggle={() => setListed(!listed)}
             />

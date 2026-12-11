@@ -119,8 +119,8 @@ test("staff open a paper nobody graded from what is left to settle, and hide a s
   const waiting = seeded.learners.find((entry) => entry.state === "not-started")!;
   await page.goto("/staff/gradebook");
   const counting = (n: number) =>
-    page.getByRole("button", { name: new RegExp(`(^|\\D)${n} not graded$`) });
-  const toggle = page.getByRole("button", { name: /\d+ not graded$/ });
+    page.getByRole("button", { name: new RegExp(`(^|\\D)${n} not graded( \\d+ new attempts?)?$`) });
+  const toggle = page.getByRole("button", { name: /\d+ not graded( \d+ new attempts?)?$/ });
   const before = Number((await toggle.innerText()).match(/(\d+)\s+not graded/)?.[1]);
   await toggle.click();
   const list = page.getByRole("region", { name: "Left to settle" });
@@ -129,6 +129,15 @@ test("staff open a paper nobody graded from what is left to settle, and hide a s
     `/staff/assignments/${seeded.assignment}?tab=submissions`,
   );
   await expect(list).toContainText("draft");
+  // A second attempt after a released grade is listed while the first attempt counts, late here.
+  const again = seeded.learners.find((entry) => entry.state === "new-attempt")!;
+  await list
+    .getByRole("button", { name: new RegExp(`^${again.name} .*late new attempt$`) })
+    .click();
+  await expect(page.getByRole("dialog").filter({ hasText: again.name })).toContainText(
+    "New attempt, not graded. The earlier attempt counts.",
+  );
+  await page.keyboard.press("Escape");
   const name = list.getByRole("button", { name: waiting.name, exact: true });
   const fix = page.getByRole("dialog").filter({ hasText: waiting.name });
   await name.click();
@@ -138,7 +147,7 @@ test("staff open a paper nobody graded from what is left to settle, and hide a s
   );
 
   // A hidden student stays hidden after a reload, until Show.
-  await fix.getByRole("button", { name: "Hide" }).click();
+  await fix.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(counting(before - 1)).toBeVisible();
   await expect(list).toContainText("1 hidden");
   await page.reload();

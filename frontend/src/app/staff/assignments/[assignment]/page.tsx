@@ -1433,12 +1433,10 @@ function StaffAssignmentDetailPageContent({
                           const newAttemptNeedsReview =
                             standing?.newAttempt === true;
                           // While a new attempt waits, the row shows the attempt that stands.
-                          const visibleAssessment =
-                            selectExportAssessment(learnerGrades, latest)
-                              .record ??
-                            (newAttemptNeedsReview
-                              ? standing?.assessment
-                              : undefined);
+                          const visibleAssessment = newAttemptNeedsReview
+                            ? standing?.assessment
+                            : selectExportAssessment(learnerGrades, latest)
+                                .record;
                           const lateDays = byTeam
                             ? 0
                             : (lateMap.get(learnerId) ?? 0);

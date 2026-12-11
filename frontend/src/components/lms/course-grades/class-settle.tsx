@@ -23,13 +23,20 @@ import { cn } from "@/lib/utils";
 import {
   howLate,
   lateDayOffer,
+  type SettleKind,
   type SettleLine,
   type SettleName,
+  settleKind,
 } from "./class-helpers";
 
 const KEY = "course-grades:not-graded:hidden";
-/** A line with more names than this shows their count until opened. */
+/** A line with more names of one kind than this shows their count until opened; late names always show. */
 const FOLD = 12;
+const KINDS: { kind: SettleKind; many: string | null }[] = [
+  { kind: "late", many: null },
+  { kind: "notGraded", many: "not graded" },
+  { kind: "newAttempt", many: "new attempts" },
+];
 const CHIP =
   "inline-flex items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-xs hover:ring-1 hover:ring-foreground/30 focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:ring-2 data-[state=open]:ring-foreground";
 
@@ -63,18 +70,26 @@ export function useHiddenStudents() {
   return [hidden, hide] as const;
 }
 
-/** "9 late 24 not graded", which opens and closes the list. */
+/** "9 late 24 not graded 3 new attempts", which opens and closes the list. */
 export function SettleToggle({
   late,
   notGraded,
+  newAttempts,
   open,
   onToggle,
 }: {
   late: number;
   notGraded: number;
+  newAttempts: number;
   open: boolean;
   onToggle: () => void;
 }) {
+  const parts: [number, string][] = [
+    [late, "late"],
+    [notGraded, "not graded"],
+    [newAttempts, newAttempts === 1 ? "new attempt" : "new attempts"],
+  ];
+  const shown = parts.filter(([n]) => n > 0);
   return (
     <button
       type="button"
@@ -82,25 +97,12 @@ export function SettleToggle({
       onClick={onToggle}
       className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      {late > 0 && (
-        <>
-          <b className="font-semibold tabular-nums text-foreground">{late}</b>{" "}
-          late{" "}
-        </>
-      )}
-      {(notGraded > 0 || late === 0) && (
-        <>
-          <b
-            className={cn(
-              "font-semibold tabular-nums text-foreground",
-              late > 0 && "ml-1",
-            )}
-          >
-            {notGraded}
-          </b>{" "}
-          not graded
-        </>
-      )}
+      {(shown.length > 0 ? shown : [parts[1]!]).map(([n, noun], index) => (
+        <span key={noun} className={index > 0 ? "ml-1.5" : undefined}>
+          <b className="font-semibold tabular-nums text-foreground">{n}</b>{" "}
+          {noun}
+        </span>
+      ))}
       <ChevronDown
         aria-hidden
         className={cn("size-4 transition-transform", open && "rotate-180")}
@@ -167,127 +169,139 @@ export function SettleList({
     );
   };
 
+  function chip(line: SettleLine, name: SettleName) {
+    const id = `${line.assignment}:${name.key}`;
+    const state = name.newAttempt
+      ? "New attempt, not graded. The earlier attempt counts."
+      : name.lateness
+        ? null
+        : name.draft
+          ? "Draft, not released"
+          : "Handed in, not graded";
+    return (
+      <Popover
+        key={name.key}
+        open={open === id}
+        onOpenChange={(on) => setOpen(on ? id : null)}
+      >
+        <PopoverTrigger
+          className={cn(CHIP, name.lateness ? "bg-accent" : "bg-muted")}
+        >
+          {name.name}
+          {name.lateness && (
+            <span className="font-medium text-accent-foreground">
+              {howLate(name.lateness.lateMs)}
+            </span>
+          )}
+          {name.draft && <span className="text-muted-foreground">draft</span>}
+          {name.newAttempt && (
+            <span className="text-muted-foreground">new attempt</span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="grid w-80 gap-2.5 p-3 text-sm"
+          // Focus lands on the popover, not on the hint, which opens on focus.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+        >
+          <div>
+            <p className="font-semibold">{name.name}</p>
+            <p className="text-muted-foreground">{line.title}</p>
+          </div>
+          {state && <p>{state}</p>}
+          {name.lateness && (
+            <LateFix
+              line={line}
+              name={name}
+              lateness={name.lateness}
+              inputs={inputs}
+              readOnly={readOnly}
+              busy={busy}
+              act={act}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button asChild size="sm" variant="outline">
+              <a
+                href={`/staff/assignments/${line.assignment}?tab=submissions${name.submission ? `#attempt-${name.submission}` : ""}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open paper <ArrowUpRight aria-hidden />
+              </a>
+            </Button>
+            {name.student !== null && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setOpen(null);
+                    onHide(name.student as string);
+                  }}
+                >
+                  Hide
+                </Button>
+                <InlineHelp label="About Hide">
+                  Takes this student off this list in this browser. Show brings
+                  them back.
+                </InlineHelp>
+              </>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
   return (
     <section
       aria-label="Left to settle"
       className="grid gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm"
     >
-      {lines.map((line) => {
-        const late = line.names.filter((name) => name.lateness !== null);
-        const rest = line.names.filter((name) => name.lateness === null);
-        const folded = rest.length > FOLD && !unfolded.has(line.assignment);
-        return (
-          <div key={line.assignment} className="grid justify-items-start gap-1">
-            <a
-              href={`/staff/assignments/${line.assignment}?tab=submissions`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium hover:underline"
-            >
-              {line.title}
-              <ArrowUpRight
-                aria-hidden
-                className="ml-0.5 inline size-3 text-muted-foreground"
-              />
-            </a>
-            <span className="flex flex-wrap gap-1.5">
-              {(folded ? late : line.names).map((name) => {
-                const id = `${line.assignment}:${name.key}`;
-                return (
-                  <Popover
-                    key={name.key}
-                    open={open === id}
-                    onOpenChange={(on) => setOpen(on ? id : null)}
-                  >
-                    <PopoverTrigger
-                      className={cn(
-                        CHIP,
-                        name.lateness ? "bg-accent" : "bg-muted",
-                      )}
-                    >
-                      {name.name}
-                      {name.lateness && (
-                        <span className="font-medium text-accent-foreground">
-                          {howLate(name.lateness.lateMs)}
-                        </span>
-                      )}
-                      {name.draft && (
-                        <span className="text-muted-foreground">draft</span>
-                      )}
-                      {name.newAttempt && (
-                        <span className="text-muted-foreground">
-                          new attempt
-                        </span>
-                      )}
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="start"
-                      className="grid w-80 gap-2.5 p-3 text-sm"
-                      // Focus lands on the popover, not on the hint, which opens on focus.
-                      onOpenAutoFocus={(event) => {
-                        event.preventDefault();
-                        (event.currentTarget as HTMLElement).focus();
-                      }}
-                    >
-                      <div>
-                        <p className="font-semibold">{name.name}</p>
-                        <p className="text-muted-foreground">{line.title}</p>
-                      </div>
-                      {name.lateness && (
-                        <LateFix
-                          line={line}
-                          name={name}
-                          lateness={name.lateness}
-                          inputs={inputs}
-                          readOnly={readOnly}
-                          busy={busy}
-                          act={act}
-                        />
-                      )}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button asChild size="sm" variant="outline">
-                          <a
-                            href={`/staff/assignments/${line.assignment}?tab=submissions${name.submission ? `#attempt-${name.submission}` : ""}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Open paper <ArrowUpRight aria-hidden />
-                          </a>
-                        </Button>
-                        {name.student !== null && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setOpen(null);
-                              onHide(name.student as string);
-                            }}
-                          >
-                            Hide
-                          </Button>
-                        )}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                );
-              })}
-              {folded && (
+      {lines.map((line) => (
+        <div key={line.assignment} className="grid justify-items-start gap-1">
+          <a
+            href={`/staff/assignments/${line.assignment}?tab=submissions`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium hover:underline"
+          >
+            {line.title}
+            <ArrowUpRight
+              aria-hidden
+              className="ml-0.5 inline size-3 text-muted-foreground"
+            />
+          </a>
+          <span className="flex flex-wrap gap-1.5">
+            {KINDS.map(({ kind, many }) => {
+              const names = line.names.filter(
+                (name) => settleKind(name) === kind,
+              );
+              const fold = `${line.assignment}:${kind}`;
+              return many !== null &&
+                names.length > FOLD &&
+                !unfolded.has(fold) ? (
                 <button
+                  key={kind}
                   type="button"
                   aria-expanded={false}
-                  onClick={() =>
-                    setUnfolded(new Set([...unfolded, line.assignment]))
-                  }
+                  onClick={() => setUnfolded(new Set([...unfolded, fold]))}
                   className={cn(CHIP, "items-center bg-muted")}
                 >
-                  {rest.length} not graded
+                  {names.length} {many}
                   <ChevronDown aria-hidden className="size-3" />
                 </button>
-              )}
-            </span>
-          </div>
-        );
-      })}
+              ) : (
+                names.map((name) => chip(line, name))
+              );
+            })}
+          </span>
+        </div>
+      ))}
       {hidden > 0 && (
         <p className="flex items-baseline gap-2 text-xs text-muted-foreground">
           {hidden} hidden

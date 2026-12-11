@@ -423,6 +423,28 @@ describe("left to settle", () => {
       ["Leo Marsh", true, true, false],
       ["Ben Ortiz", false, true, false],
     ]);
+    expect(withoutHidden(waiting, new Set())).toMatchObject({
+      late: 1,
+      notGraded: 0,
+      newAttempts: 1,
+    });
+  });
+
+  test("names are ordered late, then not graded, then new attempts", () => {
+    const mixed = toSettle(
+      [
+        grade("ana", 2, { work: work({ p1: "rated" }, true, "ungraded") }),
+        grade("ben", 2, { work: work({ p1: "ungraded" }) }),
+        grade("leo", 2, { work: work({ p1: "late" }) }),
+      ],
+      inputs,
+      () => null,
+    );
+    expect(mixed[0]!.names.map((name) => name.name)).toEqual([
+      "Leo Marsh",
+      "Ben Ortiz",
+      "Ana Ruiz",
+    ]);
   });
 
   test("leaves out work no row of the policy reads", () => {
@@ -445,7 +467,12 @@ describe("left to settle", () => {
       ["Prep 1", ["Ben Ortiz"]],
       ["Final project", ["Tidepool"]],
     ]);
-    expect(shown).toMatchObject({ late: 0, notGraded: 2, hidden: 2 });
+    expect(shown).toMatchObject({
+      late: 0,
+      notGraded: 2,
+      newAttempts: 0,
+      hidden: 2,
+    });
     expect(withoutHidden(lines, new Set())).toMatchObject({
       late: 1,
       notGraded: 5,
