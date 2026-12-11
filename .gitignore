@@ -1,8 +1,2 @@
-node_modules/
-.env
-.sync-engine/
-paseo.json
-test-results/
-playwright-report/
-.playwright-cli/
-tests/visual/*-snapshots/
+/.cargo/config.toml
+/target/
