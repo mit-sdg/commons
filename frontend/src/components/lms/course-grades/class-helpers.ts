@@ -180,6 +180,98 @@ export function lateDayOffer(
     : { needs: `Needs ${words}` };
 }
 
+/* ---------- Not graded ---------- */
+
+export interface UngradedName {
+  key: string;
+  name: string;
+  /** The student, or null for a team. */
+  student: string | null;
+  /** A grade someone started and never released. */
+  draft: boolean;
+}
+
+export interface UngradedLine {
+  assignment: string;
+  title: string;
+  names: UngradedName[];
+}
+
+/**
+ * Handed-in work a row of the policy reads that has no released grade, by
+ * assignment in due order. Each student is named once, and on an assignment
+ * a team submits the team is named once.
+ */
+export function notGraded(
+  grades: readonly StudentGrade[],
+  inputs: CourseGradeInputs,
+  sectionName: (section: string) => string | null,
+): UngradedLine[] {
+  const students = new Map(
+    inputs.students.map((student) => [student.user, student]),
+  );
+  return countedAssignments(inputs).flatMap((assignment) => {
+    const names = new Map<string, UngradedName>();
+    for (const grade of grades) {
+      const work = grade.work[assignment.assignment];
+      if (
+        !work?.counted ||
+        (work.status !== "ungraded" && work.status !== "draft")
+      )
+        continue;
+      const student = students.get(grade.student);
+      const section =
+        assignment.submittedBy === "SECTION"
+          ? (student?.section ?? null)
+          : null;
+      const key = section ?? grade.student;
+      names.set(key, {
+        key,
+        name: section
+          ? (sectionName(section) ?? "Team")
+          : (student?.name ?? ""),
+        student: section ? null : grade.student,
+        draft: work.status === "draft",
+      });
+    }
+    return names.size === 0
+      ? []
+      : [
+          {
+            assignment: assignment.assignment,
+            title: assignment.title,
+            names: [...names.values()].sort((left, right) =>
+              left.name.localeCompare(right.name),
+            ),
+          },
+        ];
+  });
+}
+
+/** The lines without the hidden students, how many names they hold, and how many students are hidden. */
+export function withoutHidden(
+  lines: readonly UngradedLine[],
+  hidden: ReadonlySet<string>,
+): { lines: UngradedLine[]; count: number; hidden: number } {
+  const isHidden = (name: UngradedName) =>
+    name.student !== null && hidden.has(name.student);
+  const shown = lines
+    .map((line) => ({
+      ...line,
+      names: line.names.filter((name) => !isHidden(name)),
+    }))
+    .filter((line) => line.names.length > 0);
+  return {
+    lines: shown,
+    count: shown.reduce((sum, line) => sum + line.names.length, 0),
+    hidden: new Set(
+      lines.flatMap((line) =>
+        line.names.filter(isHidden).map((name) => name.student),
+      ),
+    ).size,
+  };
+}
+
 /** Whether a grade is limited by attendance or overridden. */
 export const adjusted = (grade: StudentGrade) =>
   grade.override !== null || grade.cappedBy !== null;

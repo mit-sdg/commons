@@ -23,13 +23,20 @@ import {
   matchesFilters,
   NO_FILTERS,
   notCountedHint,
+  notGraded,
   rankGrades,
   showLetter,
   withDividers,
+  withoutHidden,
 } from "./class-helpers";
 import { DotStrip } from "./class-strip";
 import { OpenedStudent } from "./class-student";
 import { ClassTable } from "./class-table";
+import {
+  NotGradedList,
+  NotGradedToggle,
+  useHiddenStudents,
+} from "./class-ungraded";
 import type { ClassPaneProps } from "./types";
 
 const PILL =
@@ -88,6 +95,14 @@ export function ClassPane({
       : null,
   });
   const hint = notCountedHint(leftOut(grades), policy.missing);
+  const [listed, setListed] = useState(false);
+  const [hidden, setHidden] = useHiddenStudents();
+  const gaps = notGraded(
+    grades,
+    inputs,
+    (section) => sectionNames.get(section) ?? null,
+  );
+  const ungraded = withoutHidden(gaps, hidden);
   const counts = letterCounts(grades, policy);
 
   // Changed shows only while comparing; without a comparison it is Everyone.
@@ -213,7 +228,22 @@ export function ClassPane({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h2 className="font-display text-2xl font-semibold">{said}</h2>
           {hint && <InlineHelp label="What counts">{hint}</InlineHelp>}
+          {gaps.length > 0 && (
+            <NotGradedToggle
+              count={ungraded.count}
+              open={listed}
+              onToggle={() => setListed(!listed)}
+            />
+          )}
         </div>
+        {listed && gaps.length > 0 && (
+          <NotGradedList
+            lines={ungraded.lines}
+            hidden={ungraded.hidden}
+            onHide={(student) => setHidden(new Set([...hidden, student]))}
+            onShowAll={() => setHidden(new Set())}
+          />
+        )}
         {comparison && comparison.differsIn.length > 0 && (
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
             <span className="text-muted-foreground">Differs in</span>

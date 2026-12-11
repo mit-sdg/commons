@@ -8,8 +8,8 @@ import {
 
 /**
  * Does each new screen open in a browser and carry its first journey: a
- * policy saved and marked final, a student's late work squared, and the
- * attendance pages?
+ * policy saved and marked final, a student's late work squared, the work
+ * nobody graded listed and given full points, and the attendance pages?
  */
 
 let seeded: SeededScenario;
@@ -111,6 +111,65 @@ test("staff square a student's late work, undo it, and set a grace period", asyn
   await expect(late.getByRole("button", { name: "Use 3 late days" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download final grades" })).toBeDisabled();
   noErrors();
+});
+
+test("staff list handed-in work without a released grade and hide a student from it", async ({
+  page,
+}) => {
+  const noErrors = failOnPageErrors(page);
+  await authenticate(page);
+  const waiting = seeded.learners.find((entry) => entry.state === "not-started")!;
+  await page.goto("/staff/gradebook");
+  const toggle = page.getByRole("button", { name: /^\d+ not graded$/ });
+  const before = Number((await toggle.innerText()).match(/\d+/)?.[0]);
+  await toggle.click();
+  const list = page.getByRole("region", { name: "Not graded" });
+  await expect(list.getByRole("link", { name: seeded.title })).toHaveAttribute(
+    "href",
+    `/staff/assignments/${seeded.assignment}?tab=submissions`,
+  );
+  await expect(list).toContainText("draft");
+
+  // A hidden student stays hidden after a reload, until Show.
+  await list.getByRole("button", { name: `Hide ${waiting.name}` }).click();
+  await expect(page.getByRole("button", { name: `${before - 1} not graded` })).toBeVisible();
+  await expect(list).toContainText("1 hidden");
+  await page.reload();
+  await page.getByRole("button", { name: `${before - 1} not graded` }).click();
+  await list.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByRole("button", { name: `${before} not graded` })).toBeVisible();
+  await expect(list.getByRole("button", { name: `Hide ${waiting.name}` })).toBeVisible();
+  noErrors();
+});
+
+test("staff give full points to ungraded work, on a points assignment only", async ({ page }) => {
+  test.setTimeout(240_000);
+  const noErrors = failOnPageErrors(page);
+  const points = await seedGradeScenario(origin, "points");
+  try {
+    await authenticate(page);
+    const give = page.getByRole("button", { name: /^Give full points \(\d+\)$/ });
+    const release = page.getByRole("button", { name: /^Release all drafts \(\d+\)$/ });
+    const numberOn = async (button: typeof give) =>
+      Number((await button.innerText()).match(/\d+/)?.[0]);
+
+    await page.goto(`${seeded.path}?tab=submissions`);
+    await expect(release).toBeVisible();
+    await expect(give).toHaveCount(0);
+
+    await page.goto(`${points.path}?tab=submissions`);
+    await expect(give).toBeVisible();
+    const ungraded = await numberOn(give);
+    const drafts = await numberOn(release);
+    await give.click();
+    await page.getByRole("button", { name: "Give full points", exact: true }).click();
+    await expect(page.getByText(new RegExp(`^${ungraded} drafts? saved$`))).toBeVisible();
+    await expect(give).toHaveCount(0);
+    await expect(release).toHaveText(`Release all drafts (${drafts + ungraded})`);
+    noErrors();
+  } finally {
+    await retireGradeScenarios(origin, [points]);
+  }
 });
 
 test("staff open attendance and the marking list", async ({ page }) => {
