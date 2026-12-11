@@ -730,6 +730,30 @@ describe("work submitted by each section", () => {
     expect(onE2(i, "dee")).toMatchObject({ status: "rated", value: 3 });
   });
 
+  test("a team's released grade counts for every member while a newer team attempt has none", () => {
+    const i = sectionInputs();
+    i.attempts.push({
+      assignment: "e2",
+      submitter: "t1",
+      submission: "st1b",
+      number: 2,
+      submittedAt: day(21),
+      status: "SUBMITTED",
+    });
+    for (const member of ["ana", "bea"])
+      expect(onE2(i, member)).toMatchObject({
+        status: "rated",
+        value: 4,
+        lateness: null,
+        newAttempt: "ungraded",
+      });
+    expect(onE2(i, "cal")).toMatchObject({ status: "rated", value: 1, newAttempt: null });
+    i.assessments.push({ ...i.assessments[1]!, evidence: "st1b", status: "DRAFT" });
+    expect(onE2(i, "bea")).toMatchObject({ status: "rated", value: 4, newAttempt: "draft" });
+    i.assessments.at(-1)!.status = "RELEASED";
+    expect(onE2(i, "bea")).toMatchObject({ status: "late", newAttempt: null });
+  });
+
   test("a student moved to another section is graded on that section's work", () => {
     const i = sectionInputs();
     i.students.find((student) => student.user === "bea")!.section = "t2";
